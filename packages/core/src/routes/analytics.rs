@@ -7,6 +7,7 @@ use axum::{
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use tracing::info;
+use utoipa::{IntoParams, ToSchema};
 
 use crate::middleware::request_id::RequestId;
 
@@ -23,7 +24,7 @@ use crate::middleware::request_id::RequestId;
 // ---------------------------------------------------------------------------
 
 /// ISO-8601 datetime strings for the query window.
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Deserialize, IntoParams)]
 pub struct SummaryParams {
     /// Start of the time window (ISO-8601). Defaults to 24 h ago.
     pub from: Option<String>,
@@ -32,7 +33,7 @@ pub struct SummaryParams {
 }
 
 /// A single bucket in the summary response.
-#[derive(Debug, Serialize, Clone, PartialEq)]
+#[derive(Debug, Serialize, Clone, PartialEq, ToSchema)]
 #[cfg_attr(test, derive(Deserialize))]
 pub struct EventCount {
     /// The analytics event name (e.g. `"page_view"`, `"api_call"`).
@@ -42,7 +43,7 @@ pub struct EventCount {
 }
 
 /// Response body for `GET /analytics/summary`.
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, ToSchema)]
 #[cfg_attr(test, derive(Deserialize))]
 pub struct SummaryResponse {
     /// Start of the window that was queried.
@@ -206,6 +207,16 @@ fn query_event_store(_from: &str, _to: &str) -> HashMap<String, u64> {
 ///   "total": 550
 /// }
 /// ```
+#[utoipa::path(
+    get,
+    path = "/analytics/summary",
+    tag = "analytics",
+    params(SummaryParams),
+    responses(
+        (status = 200, description = "Aggregated analytics event counts", body = SummaryResponse),
+        (status = 400, description = "Invalid query parameters")
+    )
+)]
 pub async fn get_analytics_summary(
     Query(params): Query<SummaryParams>,
     Extension(request_id): Extension<RequestId>,
@@ -263,6 +274,20 @@ const MAX_INGEST_BATCH_SIZE: usize = 100;
 /// before the body is even parsed as JSON — abuse protection has to reject
 /// on raw size, not on the cost of decoding first. Events with timestamps
 /// more than 60 minutes in the future are rejected with a 400 status.
+#[utoipa::path(
+    post,
+    path = "/analytics/events",
+    tag = "analytics",
+    request_body(
+        content = serde_json::Value,
+        description = "Single analytics event JSON object or a batch array of up to 100 event objects"
+    ),
+    responses(
+        (status = 200, description = "Event(s) accepted", body = serde_json::Value),
+        (status = 400, description = "Invalid JSON body or event timestamp too far in the future"),
+        (status = 413, description = "Payload or batch size exceeds limit")
+    )
+)]
 pub async fn ingest_event(body: Bytes) -> Result<Json<serde_json::Value>, (StatusCode, String)> {
     use std::time::{SystemTime, UNIX_EPOCH};
 
