@@ -1,10 +1,13 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { renderHook } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { AnalyticsProvider } from '../../src/react/provider.js';
 import { usePageView } from '../../src/react/usePageView.js';
 import { useAnalytics } from '../../src/react/useAnalytics.js';
 import type { PageViewOptions } from '../../src/events/page-view.js';
+
+/** The hook emits an absolute URL built from the current origin. */
+const absolute = (path: string) => new URL(path, window.location.origin).href;
 
 function defaultWrapper({ children }: { children: ReactNode }) {
   return <AnalyticsProvider>{children}</AnalyticsProvider>;
@@ -13,12 +16,15 @@ function defaultWrapper({ children }: { children: ReactNode }) {
 describe('usePageView (#79, #120)', () => {
   describe('error branch', () => {
     it('throws a clear error when used outside an AnalyticsProvider', () => {
-      const { result } = renderHook(() => usePageView('/home'));
-
-      expect(result.error).toBeInstanceOf(Error);
-      expect(result.error?.message).toBe(
-        'useAnalytics() must be used within an <AnalyticsProvider>.',
-      );
+      // React logs the error it rethrows; keep the test output clean.
+      const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      try {
+        expect(() => renderHook(() => usePageView('/home'))).toThrow(
+          'useAnalytics() must be used within an <AnalyticsProvider>.',
+        );
+      } finally {
+        logged.mockRestore();
+      }
     });
   });
 
@@ -35,7 +41,7 @@ describe('usePageView (#79, #120)', () => {
       const queued = result.current.getQueue().drain();
       expect(queued).toHaveLength(1);
       expect(queued[0].name).toBe('page_view');
-      expect(queued[0].properties.url).toBe('/home');
+      expect(queued[0].properties.url).toBe(absolute('/home'));
     });
 
     it('fires a page_view event with custom options forwarded to createPageViewEvent', () => {
@@ -56,7 +62,7 @@ describe('usePageView (#79, #120)', () => {
       const queued = result.current.getQueue().drain();
       expect(queued).toHaveLength(1);
       expect(queued[0].name).toBe('page_view');
-      expect(queued[0].properties.url).toBe('/tx/0x123');
+      expect(queued[0].properties.url).toBe(absolute('/tx/0x123'));
       expect(queued[0].properties.title).toBe('Transaction 0x123');
       expect(queued[0].properties.referrer).toBe('https://stellar.org');
     });
@@ -95,7 +101,7 @@ describe('usePageView (#79, #120)', () => {
       const queued = result.current.getQueue().drain();
       expect(queued).toHaveLength(1);
       expect(queued[0].properties).toMatchObject({
-        url: '/account/GXYZ',
+        url: absolute('/account/GXYZ'),
         app: 'stellar-explain',
         stage: 'production',
       });
@@ -117,7 +123,7 @@ describe('usePageView (#79, #120)', () => {
 
       const queued = result.current.getQueue().drain();
       expect(queued).toHaveLength(1);
-      expect(queued[0].properties.url).toBe('/about');
+      expect(queued[0].properties.url).toBe(absolute('/about'));
     });
 
     it('fires across multiple consecutive route transitions', () => {
@@ -135,8 +141,8 @@ describe('usePageView (#79, #120)', () => {
 
       const queued = result.current.getQueue().drain();
       expect(queued).toHaveLength(2);
-      expect(queued[0].properties.url).toBe('/page-2');
-      expect(queued[1].properties.url).toBe('/page-3');
+      expect(queued[0].properties.url).toBe(absolute('/page-2'));
+      expect(queued[1].properties.url).toBe(absolute('/page-3'));
     });
 
     it('does not fire again on a re-render with the same path', () => {
