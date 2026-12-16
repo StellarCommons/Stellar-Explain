@@ -14,7 +14,10 @@ export default function AppPage() {
   const [error, setError] = useState<string | null>(null);
 
   const input = tab === "tx" ? txInput : accountInput;
-  const setInput = tab === "tx" ? setTxInput : setAccountInput;
+  const setInput = (v: string) => {
+    setError(null);
+    if (tab === "tx") setTxInput(v); else setAccountInput(v);
+};
 
   function handleExplain() {
     const trimmed = input.trim();
@@ -63,7 +66,10 @@ export default function AppPage() {
 
       {/* Error */}
       {error && (
-        <div className="mb-6 px-4 py-3 rounded-lg text-xs font-mono"
+        <div
+          role="alert"
+          aria-live="polite"
+          className="mb-6 px-4 py-3 rounded-lg text-xs font-mono"
           style={{ background: "var(--pill-fail-bg)", color: "var(--pill-fail-text)" }}
         >
           {error}
