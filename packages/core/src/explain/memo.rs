@@ -52,7 +52,14 @@ pub fn explain_memo(memo: &Memo) -> Option<String> {
 /// Formats a hash for display (shows first 8 and last 8 characters).
 fn format_hash(hash: &str) -> String {
     if hash.len() > 20 {
-        format!("{}...{}", &hash[..8], &hash[hash.len() - 8..])
+        // Use char indices to avoid panics on non-ASCII input
+        let chars: Vec<char> = hash.chars().collect();
+        let short = if chars.len() > 8 {
+            format!("{}...{}", chars.iter().take(8).collect::<String>(), chars.iter().rev().take(8).collect::<String>())
+        } else {
+            hash.to_string()
+        };
+        short
     } else {
         hash.to_string()
     }
