@@ -15,7 +15,13 @@ export class ApiClient {
   private timeoutMs: number;
 
   constructor(baseUrl: string, timeoutMs: number = DEFAULT_TIMEOUT_MS) {
-    this.baseUrl = baseUrl.replace(/\/$/, '');
+    this.baseUrl = baseUrl.replace(/\/+$/, '');
+    try {
+      const protocol = new URL(this.baseUrl).protocol;
+      if (protocol !== 'http:' && protocol !== 'https:') throw new Error('bad protocol');
+    } catch {
+      exitProcess(ExitCode.INPUT_ERROR, `Invalid URL "${baseUrl}". Provide an http(s) URL.`);
+    }
     this.timeoutMs = timeoutMs;
     warnInsecureUrl(this.baseUrl);
   }

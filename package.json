@@ -6,6 +6,7 @@
     "packages/ui"
   ],
   "scripts": {
+    "changeset": "changeset",
     "version": "changeset version",
     "publish": "changeset publish"
   },
