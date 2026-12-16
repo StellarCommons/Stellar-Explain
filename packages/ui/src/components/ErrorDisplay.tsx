@@ -131,6 +131,19 @@ function resolveError(error: unknown, identifier?: string): Resolved {
           message: "Stellar network is temporarily unreachable — please try again in a moment.",
           showRetry: true,
         };
+      case "INVALID_HASH":
+      case "INVALID_ADDRESS":
+        return {
+          title: "INVALID INPUT",
+          message: message ?? "The value you entered is not valid. Check it and try again.",
+          showRetry: false,
+        };
+      case "RATE_LIMITED":
+        return {
+          title: "RATE LIMITED",
+          message: "Too many requests — please wait a few seconds before trying again.",
+          showRetry: true,
+        };
       case "BAD_REQUEST":
         return {
           title: "INVALID REQUEST",
