@@ -1,6 +1,8 @@
 import { Command } from 'commander';
 import { ApiClient } from '../client/api.js';
 import { cacheGet, cacheSet, createScopedCacheKey } from '../utils/cache.js';
+import { printError } from '../utils/errors.js';
+import { ExitCode, exitProcess } from '../utils/exit.js';
 import { saveToHistory, HistoryEntry } from '../utils/history.js';
 
 export function registerExplainCommands(program: Command): void {
@@ -20,7 +22,13 @@ export function registerExplainCommands(program: Command): void {
         }
         return;
       }
-      const data = await client.explainTx(hash);
+      let data: unknown;
+      try {
+        data = await client.explainTx(hash);
+      } catch (err) {
+        printError((err as Error).message);
+        exitProcess(ExitCode.API_ERROR);
+      }
       cacheSet(cacheKey, data, 5 * 60 * 1000);
       console.log(JSON.stringify(data, null, 2));
       if (opts.saveToHistory) {
@@ -44,7 +52,13 @@ export function registerExplainCommands(program: Command): void {
         }
         return;
       }
-      const data = await client.explainAccount(address);
+      let data: unknown;
+      try {
+        data = await client.explainAccount(address);
+      } catch (err) {
+        printError((err as Error).message);
+        exitProcess(ExitCode.API_ERROR);
+      }
       cacheSet(cacheKey, data, 5 * 60 * 1000);
       console.log(JSON.stringify(data, null, 2));
       if (opts.saveToHistory) {
