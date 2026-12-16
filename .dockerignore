@@ -13,3 +13,14 @@ npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
 .DS_Store
+
+# Merged from packages/ui/.dockerignore (never applied; build context is repo root)
+.pnp
+.pnp.js
+out
+*.pem
+.vscode
+.idea
+coverage
+*.tsbuildinfo
+**/next-env.d.ts
