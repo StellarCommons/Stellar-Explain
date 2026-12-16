@@ -480,6 +480,8 @@ pub struct HorizonOperation {
     pub source_asset_type: Option<String>,
     pub source_asset_code: Option<String>,
     pub source_asset_issuer: Option<String>,
+    #[serde(default)]
+    pub path: Option<Vec<HorizonPathAsset>>,
     // Clawback fields
     pub balance_id: Option<String>,
     // Account merge fields
@@ -492,6 +494,14 @@ pub struct HorizonOperation {
     // Sponsorship fields
     pub sponsored_id: Option<String>,
     pub begin_sponsor: Option<String>,
+}
+
+/// One intermediate asset in a path payment.
+#[derive(Debug, Deserialize, Clone)]
+pub struct HorizonPathAsset {
+    pub asset_type: Option<String>,
+    pub asset_code: Option<String>,
+    pub asset_issuer: Option<String>,
 }
 
 /// A claimant within a `create_claimable_balance` Horizon response.

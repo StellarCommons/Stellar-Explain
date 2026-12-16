@@ -11,6 +11,7 @@
 //! The function makes no write requests to Horizon and requires no signature or
 //! key material anywhere in its call path.
 
+use crate::models::stellar::Amount;
 use tokio::join;
 
 use crate::errors::HorizonError;
@@ -99,7 +100,8 @@ pub async fn preflight(intent: &PaymentIntent, client: &HorizonClient) -> Vec<Pr
                     .balances
                     .iter()
                     .find(|b| b.asset_type == "native")
-                    .and_then(|b| b.balance.parse::<u64>().ok());
+                    .and_then(|b| b.balance.parse::<Amount>().ok())
+                    .map(|a| a.stroops());
 
                 if let Some(balance) = src_xlm_balance {
                     if balance < amount_stroops {
@@ -146,7 +148,8 @@ pub async fn preflight(intent: &PaymentIntent, client: &HorizonClient) -> Vec<Pr
                         b.asset_code.as_deref() == Some(code)
                             && b.asset_issuer.as_deref() == Some(issuer.as_str())
                     })
-                    .and_then(|b| b.balance.parse::<u64>().ok());
+                    .and_then(|b| b.balance.parse::<Amount>().ok())
+                    .map(|a| a.stroops());
 
                 match src_asset_balance {
                     Some(balance) if balance < amount_stroops => {
@@ -392,7 +395,7 @@ mod integration_tests {
             .and(path(format!("/accounts/{src_addr}")))
             .respond_with(ResponseTemplate::new(200).set_body_json(mock_account_json(
                 &src_addr,
-                "1000000000",
+                "100.0000000",
                 None,
                 None,
                 None,
@@ -410,7 +413,7 @@ mod integration_tests {
             .and(path(format!("/accounts/{dst_addr}")))
             .respond_with(ResponseTemplate::new(200).set_body_json(mock_account_json(
                 &dst_addr,
-                "500000000",
+                "50.0000000",
                 None,
                 None,
                 None,
@@ -462,7 +465,7 @@ mod integration_tests {
             .and(path(format!("/accounts/{src_addr}")))
             .respond_with(ResponseTemplate::new(200).set_body_json(mock_account_json(
                 &src_addr,
-                "1000000000",
+                "100.0000000",
                 None,
                 None,
                 None,
@@ -480,10 +483,10 @@ mod integration_tests {
             .and(path(format!("/accounts/{dst_addr}")))
             .respond_with(ResponseTemplate::new(200).set_body_json(mock_account_json(
                 &dst_addr,
-                "500000000",
+                "50.0000000",
                 Some("USDC"),
                 Some(&issuer_addr),
-                Some("1000000000"),
+                Some("100.0000000"),
                 false, // is_authorized = false
                 true,  // auth_required = true
                 0,
@@ -533,7 +536,7 @@ mod integration_tests {
         Mock::given(method("GET"))
             .and(path(format!("/accounts/{src_addr}")))
             .respond_with(ResponseTemplate::new(200).set_body_json(mock_account_json(
-                &src_addr, "50000000", None, None, None, true, false, 0, 0, 0,
+                &src_addr, "5.0000000", None, None, None, true, false, 0, 0, 0,
             )))
             .mount(&server)
             .await;
@@ -542,7 +545,7 @@ mod integration_tests {
             .and(path(format!("/accounts/{dst_addr}")))
             .respond_with(ResponseTemplate::new(200).set_body_json(mock_account_json(
                 &dst_addr,
-                "500000000",
+                "50.0000000",
                 None,
                 None,
                 None,
@@ -589,7 +592,7 @@ mod integration_tests {
         Mock::given(method("GET"))
             .and(path(format!("/accounts/{src_addr}")))
             .respond_with(ResponseTemplate::new(200).set_body_json(mock_account_json(
-                &src_addr, "30000000", None, None, None, true, false, 10, 0, 0,
+                &src_addr, "3.0000000", None, None, None, true, false, 10, 0, 0,
             )))
             .mount(&server)
             .await;
@@ -598,7 +601,7 @@ mod integration_tests {
             .and(path(format!("/accounts/{dst_addr}")))
             .respond_with(ResponseTemplate::new(200).set_body_json(mock_account_json(
                 &dst_addr,
-                "500000000",
+                "50.0000000",
                 None,
                 None,
                 None,
@@ -646,7 +649,7 @@ mod integration_tests {
             .and(path(format!("/accounts/{src_addr}")))
             .respond_with(ResponseTemplate::new(200).set_body_json(mock_account_json(
                 &src_addr,
-                "500000000",
+                "50.0000000",
                 None,
                 None,
                 None,
@@ -663,7 +666,7 @@ mod integration_tests {
             .and(path(format!("/accounts/{dst_addr}")))
             .respond_with(ResponseTemplate::new(200).set_body_json(mock_account_json(
                 &dst_addr,
-                "500000000",
+                "50.0000000",
                 None,
                 None,
                 None,
@@ -715,7 +718,7 @@ mod integration_tests {
             .and(path(format!("/accounts/{src_addr}")))
             .respond_with(ResponseTemplate::new(200).set_body_json(mock_account_json(
                 &src_addr,
-                "10000000000",
+                "1000.0000000",
                 None,
                 None,
                 None,
@@ -732,7 +735,7 @@ mod integration_tests {
             .and(path(format!("/accounts/{dst_addr}")))
             .respond_with(ResponseTemplate::new(200).set_body_json(mock_account_json(
                 &dst_addr,
-                "5000000000",
+                "500.0000000",
                 None,
                 None,
                 None,
@@ -778,10 +781,10 @@ mod integration_tests {
             .and(path(format!("/accounts/{src_addr}")))
             .respond_with(ResponseTemplate::new(200).set_body_json(mock_account_json(
                 &src_addr,
-                "1000000000",
+                "100.0000000",
                 Some("USDC"),
                 Some(&issuer_addr),
-                Some("100000000000"),
+                Some("10000.0000000"),
                 true,
                 false,
                 0,
@@ -796,10 +799,10 @@ mod integration_tests {
             .and(path(format!("/accounts/{dst_addr}")))
             .respond_with(ResponseTemplate::new(200).set_body_json(mock_account_json(
                 &dst_addr,
-                "100000000",
+                "10.0000000",
                 Some("USDC"),
                 Some(&issuer_addr),
-                Some("50000000000"),
+                Some("5000.0000000"),
                 true,
                 false,
                 0,
@@ -850,7 +853,7 @@ mod integration_tests {
         Mock::given(method("GET"))
             .and(path(format!("/accounts/{src_addr}")))
             .respond_with(ResponseTemplate::new(200).set_body_json(mock_account_json(
-                &src_addr, "50000000", None, None, None, true, false, 0, 0, 0,
+                &src_addr, "5.0000000", None, None, None, true, false, 0, 0, 0,
             )))
             .mount(&server)
             .await;
@@ -860,7 +863,7 @@ mod integration_tests {
             .and(path(format!("/accounts/{dst_addr}")))
             .respond_with(ResponseTemplate::new(200).set_body_json(mock_account_json(
                 &dst_addr,
-                "500000000",
+                "50.0000000",
                 None,
                 None,
                 None,
