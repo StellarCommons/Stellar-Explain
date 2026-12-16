@@ -120,15 +120,24 @@ pub fn format_ledger_time(iso_string: &str) -> String {
 }
 
 /// Produce a plain-English fee explanation.
-pub fn explain_fee(fee_charged: u64, fee_stats: Option<&FeeStats>) -> String {
+///
+/// Takes the number of operations in the transaction so the fee comparison is
+/// per‑operation rather than against a single‑op threshold.
+pub fn explain_fee(fee_charged: u64, fee_stats: Option<&FeeStats>, operation_count: u64) -> String {
     let xlm = FeeStats::stroops_to_xlm(fee_charged);
     match fee_stats {
         None => format!("A fee of {xlm} XLM was charged."),
         Some(stats) => {
-            if stats.is_high_fee(fee_charged) {
-                let multiplier = fee_charged / stats.base_fee.max(1);
+            // Compare fee per operation to the base fee
+            let fee_per_op = if operation_count > 0 {
+                fee_charged / operation_count
+            } else {
+                fee_charged
+            };
+            if fee_per_op > stats.base_fee.max(1) {
+                let multiplier = fee_per_op / stats.base_fee.max(1);
                 format!(
-                    "A fee of {xlm} XLM was charged. This is above average — {multiplier}x the base fee."
+                    "A fee of {xlm} XLM was charged. This is above average — {multiplier}x the base fee per operation."
                 )
             } else {
                 format!("A fee of {xlm} XLM was charged. This is a standard network fee.")
@@ -441,10 +450,18 @@ fn explain_operation(
     }
 }
 
-fn build_transaction_summary(successful: bool, payment_count: usize, skipped: usize) -> String {
+fn build_transaction_summary(successful: bool, payment_count: usize, skipped: usize, op_counts: &[(String, usize)]) -> String {
     let status = if successful { "successful" } else { "failed" };
 
-    if payment_count == 0 {
+    // Count operations by type from the explained transaction
+    let mut op_type_counts: std::collections::HashMap<String, usize> = std::collections::HashMap::new();
+    for (ty, cnt) in op_counts {
+        *op_type_counts.entry(ty.clone()).or_insert(0) += cnt;
+    }
+
+    let total_explained: usize = op_type_counts.values().sum();
+
+    if total_explained == 0 && payment_count == 0 {
         let op_word = if skipped == 1 {
             "operation"
         } else {
@@ -465,6 +482,16 @@ fn build_transaction_summary(successful: bool, payment_count: usize, skipped: us
         "This {} transaction contains {}",
         status, payment_text
     )];
+
+    // Add explained operation counts
+    if total_explained > 0 {
+        let mut type_parts: Vec<String> = Vec::new();
+        for (ty, cnt) in &op_type_counts {
+            let op_word = if *cnt == 1 { "operation" } else { "operations" };
+            type_parts.push(format!("{} {cnt} {op_word}", ty));
+        }
+        parts.push(format!("{} explained operations", type_parts.join(", ")));
+    }
 
     if skipped > 0 {
         let skipped_text = if skipped == 1 {
