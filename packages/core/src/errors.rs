@@ -126,6 +126,12 @@ impl AppError {
                     message: msg.clone(),
                 },
             },
+            AppError::Explain(msg) => ApiError {
+                error: ErrorBody {
+                    code: "UNEXPLAINABLE_TRANSACTION".into(),
+                    message: msg.clone(),
+                },
+            },
             AppError::Unavailable(msg) => ApiError {
                 error: ErrorBody {
                     code: "UPSTREAM_UNAVAILABLE".into(),
