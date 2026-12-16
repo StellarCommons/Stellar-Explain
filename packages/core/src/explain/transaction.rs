@@ -97,26 +97,40 @@ pub fn format_ledger_time(iso_string: &str) -> String {
         None => return iso_string.to_string(),
     };
 
-    let date = &s[..t_pos];
+    let date = s[..t_pos].to_string();
     let time_part = &s[t_pos + 1..];
 
     // Strip timezone suffix: trailing Z, +00:00, or similar
-    let time = if let Some(z_pos) = time_part.find('Z') {
-        &time_part[..z_pos]
-    } else if let Some(plus_pos) = time_part.find('+') {
-        &time_part[..plus_pos]
-    } else if let Some(minus_pos) = time_part[1..].find('-').map(|p| p + 1) {
-        // Only strip trailing timezone offset (not the date hyphens)
-        // time_part looks like "14:32:00-05:00"
-        &time_part[..minus_pos]
+    let time = if !time_part.is_empty() {
+        if let Some(z_pos) = time_part.find('Z') {
+            &time_part[..z_pos].to_string()
+        } else if let Some(plus_pos) = time_part.find('+') {
+            &time_part[..plus_pos].to_string()
+        } else if let Some(h_pos) = time_part[1..].find(':') {
+            // Time part like "14:32:00-05:00"; strip the offset after the last colon
+            let after_last_colon = &time_part[time_part.rfind(':')..];
+            // Remove trailing timezone offset
+            if let Some(zt_pos) = after_last_colon.find('Z') {
+                &after_last_colon[..zt_pos].to_string()
+            } else {
+                after_last_colon.to_string()
+            }
+        } else {
+            time_part.to_string()
+        }
     } else {
-        time_part
+        "".to_string()
     };
 
-    // Take only HH:MM (drop seconds)
-    let hhmm = if time.len() >= 5 { &time[..5] } else { time };
+    // Take only HH:MM (drop seconds), guard against short time parts
+    let hhmm = if time.len() >= 5 { &time[..5] } else { &time };
 
-    format!("{date} at {hhmm} UTC")
+    // If we got an empty time (e.g. timestamp ended in 'T'), fall back to raw string
+    if hhmm.is_empty() || date.is_empty() {
+        return iso_string.to_string();
+    }
+
+    format!("{} at {} UTC", date, hhmm)
 }
 
 /// Produce a plain-English fee explanation.

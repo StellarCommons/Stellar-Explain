@@ -96,7 +96,8 @@ impl FeeStats {
     /// assert!(fees.is_high_fee(1000));  // 10x base fee is high
     /// ```
     pub fn is_high_fee(&self, fee: u64) -> bool {
-        fee > self.base_fee * 5
+        let threshold = self.base_fee.saturating_mul(5);
+        fee > threshold
     }
 
     /// Gets a recommended fee based on the desired priority.

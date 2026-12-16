@@ -32,12 +32,12 @@ pub enum Memo {
     #[serde(rename = "id")]
     Id(u64),
 
-    /// Hash memo: 32-byte hash
+    /// Hash memo: 32-byte hash, returned base64-encoded by Horizon.
     /// Common uses: document hashes, preimage for HTLCs
     #[serde(rename = "hash")]
     Hash(String),
 
-    /// Return memo: 32-byte hash for returns/refunds
+    /// Return memo: 32-byte hash for returns/refunds, returned base64-encoded by Horizon.
     /// Common uses: indicating a refund/return transaction
     #[serde(rename = "return")]
     Return(String),
