@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { AnalyticsClient } from '../src/index.js';
 import type { Plugin } from '../src/plugins.js';
 import { PluginRegistry } from '../src/plugins.js';
@@ -109,5 +109,27 @@ describe('#98/#99 client plugin middleware integration', () => {
     client.track('untouched', { a: 1 });
     await client.flush();
     expect(sent[0]?.properties).toEqual({ a: 1 });
+  });
+});
+describe('plugin cancel and binding', () => {
+  it('calls class plugins with their own `this` and lets null cancel', async () => {
+    class Drop {
+      seen = 0;
+      beforeSend() {
+        this.seen += 1;
+        return null;
+      }
+    }
+    const plugin = new Drop();
+    const emitter = { send: vi.fn() };
+    const client = new AnalyticsClient({ flushIntervalMs: 0 }, emitter);
+    client.registerPlugin(plugin);
+    client.track('a');
+    await client.flush();
+    expect(plugin.seen).toBe(1);
+    expect(emitter.send).not.toHaveBeenCalled();
+    await client.destroy();
+    client.track('late');
+    expect(client.getQueue().size).toBe(0);
   });
 });

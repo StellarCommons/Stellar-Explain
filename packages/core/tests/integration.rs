@@ -880,3 +880,41 @@ async fn horizon_malformed_json_on_account_history_returns_502_upstream_error() 
     let payload: Value = response.json().await.expect("json parse failed");
     assert_eq!(payload["error"]["code"], "UPSTREAM_ERROR");
 }
+
+#[tokio::test]
+async fn transaction_with_more_than_ten_operations_requests_a_full_page() {
+    let horizon_mock = MockServer::start().await;
+    let hash = test_hash('c');
+
+    mock_fee_stats(&horizon_mock).await;
+    mock_transaction(&horizon_mock, &hash, true, "1200", Some("none"), None).await;
+    let operations: Vec<Value> = (0..12)
+        .map(|i| {
+            json!({
+                "id": format!("{i}"),
+                "transaction_hash": hash,
+                "type": "payment",
+                "from": "GSENDER",
+                "to": "GRECEIVER",
+                "asset_type": "native",
+                "amount": "1.0000000",
+            })
+        })
+        .collect();
+    Mock::given(method("GET"))
+        .and(path(format!("/transactions/{hash}/operations")))
+        .and(wiremock::matchers::query_param("limit", "200"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "_embedded": { "records": operations }
+        })))
+        .expect(1)
+        .mount(&horizon_mock)
+        .await;
+
+    let app_url = spawn_app(&horizon_mock.uri()).await;
+    let response = reqwest::get(format!("{app_url}/tx/{hash}"))
+        .await
+        .expect("request failed");
+
+    assert_eq!(response.status(), StatusCode::OK);
+}

@@ -71,3 +71,16 @@ describe('validateProperties()', () => {
     expect(() => validateProperties(parent)).toThrow(TypeError);
   });
 });
+
+describe('validateProperties() shape and depth', () => {
+  it.each([null, [], 'text'])('rejects %o as properties', (value) => {
+    expect(() => validateProperties(value as never)).toThrow('properties');
+  });
+
+  it.each([{ a: { cb: () => 1 } }, { a: [Symbol('s')] }, { a: { n: 1n } }])(
+    'rejects nested non-serializable values',
+    (value) => {
+      expect(() => validateProperties(value)).toThrow(TypeError);
+    },
+  );
+});

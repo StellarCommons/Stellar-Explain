@@ -1,4 +1,5 @@
 use crate::models::operation::{ManageOfferOperation, OfferType};
+use crate::models::stellar::Amount;
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -14,7 +15,7 @@ pub struct ManageOfferExplanation {
 }
 
 pub fn explain_manage_offer(op: &ManageOfferOperation) -> ManageOfferExplanation {
-    if op.amount == "0" && op.offer_id > 0 {
+    if op.amount.parse::<Amount>().is_ok_and(|a| a.is_zero()) && op.offer_id > 0 {
         return ManageOfferExplanation {
             summary: format!(
                 "{} cancelled their existing offer #{}",
@@ -35,9 +36,10 @@ pub fn explain_manage_offer(op: &ManageOfferOperation) -> ManageOfferExplanation
         OfferType::Buy => ("buy", &op.buying_asset, &op.selling_asset),
     };
 
+    let kind = if op.passive { "a passive order" } else { "an order" };
     let summary = format!(
-        "{} placed an order to {} {} {} for {} at a price of {} {} per {}",
-        op.seller, action, op.amount, base_asset, quote_asset, op.price, quote_asset, base_asset,
+        "{} placed {} to {} {} {} for {} at a price of {} {} per {}",
+        op.seller, kind, action, op.amount, base_asset, quote_asset, op.price, quote_asset, base_asset,
     );
 
     let op_action = if op.offer_id == 0 { "new" } else { "update" };
@@ -69,6 +71,7 @@ mod tests {
             price: "0.10".to_string(),
             offer_id: 0,
             offer_type: OfferType::Sell,
+            passive: false,
         }
     }
 
@@ -108,6 +111,25 @@ mod tests {
                 .summary
                 .contains("cancelled their existing offer #12345")
         );
+    }
+
+    #[test]
+    fn test_horizon_formatted_cancel() {
+        let op = ManageOfferOperation {
+            amount: "0.0000000".to_string(),
+            offer_id: 12345,
+            ..base_op()
+        };
+        assert_eq!(explain_manage_offer(&op).action, "cancel");
+    }
+
+    #[test]
+    fn test_passive_offer_wording() {
+        let op = ManageOfferOperation {
+            passive: true,
+            ..base_op()
+        };
+        assert!(explain_manage_offer(&op).summary.contains("passive order"));
     }
 
     #[test]

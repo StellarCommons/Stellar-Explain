@@ -1,14 +1,3 @@
-#![allow(dead_code)]
-mod analytics;
-mod config;
-mod errors;
-mod explain;
-mod middleware;
-mod models;
-mod routes;
-mod services;
-mod state;
-
 use axum::{
     Router,
     http::{HeaderValue, Method, header},
@@ -25,11 +14,17 @@ use tracing_subscriber::EnvFilter;
 use utoipa::OpenApi;
 use utoipa_swagger_ui::SwaggerUi;
 
-use crate::config::network::StellarNetwork;
-use crate::middleware::request_id::request_id_middleware;
-use crate::routes::analytics::{get_analytics_summary, ingest_event};
-use crate::routes::{ApiDoc, health::health};
-use crate::services::horizon::HorizonClient;
+use stellar_explain_core::{
+    config::network::StellarNetwork,
+    errors,
+    middleware::request_id::request_id_middleware,
+    routes::{
+        self, ApiDoc,
+        analytics::{get_analytics_summary, ingest_event},
+        health::health,
+    },
+    services::horizon::HorizonClient,
+};
 
 fn init_tracing() {
     let log_format = env::var("LOG_FORMAT").unwrap_or_else(|_| "pretty".to_string());
@@ -114,12 +109,9 @@ async fn main() {
     }
 
     let cors = CorsLayer::new()
-        .allow_origin(AllowOrigin::exact(allowed_origin))
+        .allow_origin(AllowOrigin::list(allowed_origins))
         .allow_methods([Method::GET, Method::POST, Method::OPTIONS])
         .allow_headers([header::CONTENT_TYPE, header::ACCEPT, header::AUTHORIZATION]);
-        .allow_origin(AllowOrigin::list(allowed_origins))
-        .allow_methods([Method::GET, Method::OPTIONS])
-        .allow_headers([header::CONTENT_TYPE, header::ACCEPT]);
 
     let horizon_client = Arc::new(HorizonClient::new(horizon_url));
 
