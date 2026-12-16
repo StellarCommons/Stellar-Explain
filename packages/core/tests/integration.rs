@@ -485,6 +485,28 @@ async fn account_history_invalid_address_returns_400() {
 }
 
 #[tokio::test]
+async fn account_history_non_numeric_limit_returns_friendly_400() {
+    let horizon_mock = MockServer::start().await;
+    let address = valid_stellar_address();
+
+    let app_url = spawn_app(&horizon_mock.uri()).await;
+    for bad in ["abc", "-1", "1.5", "99999999999"] {
+        let response = reqwest::get(format!("{app_url}/account/{address}/history?limit={bad}"))
+            .await
+            .expect("request failed");
+
+        assert_eq!(response.status(), StatusCode::BAD_REQUEST, "limit={bad}");
+
+        let payload: Value = response.json().await.expect("json parse failed");
+        assert_eq!(payload["error"]["code"], "INVALID_LIMIT", "limit={bad}");
+        let message = payload["error"]["message"].as_str().unwrap_or_default();
+        assert!(message.contains("whole number between 1 and 50"), "limit={bad}: {message}");
+        assert!(!message.contains("deserialize"), "limit={bad}: {message}");
+        assert!(!message.contains("digit"), "limit={bad}: {message}");
+    }
+}
+
+#[tokio::test]
 async fn account_history_limit_zero_returns_400() {
     let horizon_mock = MockServer::start().await;
     let address = valid_stellar_address();

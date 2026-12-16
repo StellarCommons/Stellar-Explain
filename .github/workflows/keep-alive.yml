@@ -3,7 +3,9 @@ name: Keep Alive
 # Keep Render free-tier app awake by periodically hitting the health endpoint.
 # Note: GitHub Actions scheduled workflows can be delayed or skipped on
 # inactive repositories, so an external uptime pinger may still be required
-# for a strict 5-minute keep-alive guarantee.
+# for a strict 5-minute keep-alive guarantee (see README, "Live Backend").
+# Each run logs the response time and warns when it exceeds 5s, which is the
+# signal that the instance had gone to sleep despite the schedule.
 
 on:
   schedule:
@@ -27,13 +29,24 @@ jobs:
       - name: Ping backend
         env:
           HEALTH_URL: ${{ vars.BACKEND_HEALTH_URL || secrets.BACKEND_HEALTH_URL || 'https://stellar-explain-core.onrender.com/health' }}
+          # A response slower than this almost always means the instance was asleep.
+          SLOW_THRESHOLD_SECONDS: "5"
         run: |
           set -euo pipefail
           echo "Pinging ${HEALTH_URL}"
           # Retry a few times to reduce false negatives from cold starts/transient network issues.
           for attempt in 1 2 3; do
-            if curl --fail --silent --show-error --max-time 30 --retry 2 --retry-delay 5 "${HEALTH_URL}" > /dev/null; then
-              echo "Health check passed (attempt ${attempt})"
+            if result=$(curl --fail --silent --show-error --max-time 30 --retry 2 --retry-delay 5 \
+                 --output /dev/null --write-out '%{http_code} %{time_total}' "${HEALTH_URL}"); then
+              status="${result%% *}"
+              seconds="${result##* }"
+              echo "Health check passed (attempt ${attempt}): HTTP ${status} in ${seconds}s"
+              echo "- HTTP ${status} in ${seconds}s (attempt ${attempt})" >> "${GITHUB_STEP_SUMMARY}"
+              # Cold starts are not failures, but they mean this schedule is not keeping
+              # the instance warm, so surface them as a warning on the run.
+              if awk -v t="${seconds}" -v max="${SLOW_THRESHOLD_SECONDS}" 'BEGIN { exit !(t > max) }'; then
+                echo "::warning title=Slow health response::/health took ${seconds}s (threshold ${SLOW_THRESHOLD_SECONDS}s). The instance was probably asleep: scheduled runs are best-effort, so add an external pinger (see README, Live Backend)."
+              fi
               exit 0
             fi
             echo "Attempt ${attempt} failed, retrying..."
