@@ -185,7 +185,7 @@ export class AnalyticsClient {
     const { endpoint, apiKey, fetchImpl } = this.config;
     if (!endpoint) return new NoopEmitter();
     if (!fetchImpl && typeof fetch !== 'function') {
-      console.warn('[analytics] no fetch implementation available', 'fetch.unavailable');
+      this.logger.warn('no fetch implementation available; events will be discarded');
       return new NoopEmitter();
     }
     return new HttpSink({ endpoint, apiKey, fetchImpl });
@@ -209,14 +209,16 @@ export class AnalyticsClient {
       throw new TypeError('Event name must be a non-empty string.');
     }
 
-    // 1. Sampling gate.
+    // 1. Validate first, so a bad payload throws on every call, not only sampled ones.
+    validateProperties(properties);
+
+    // 2. Sampling gate.
     if (!shouldSample(this.config.sampleRate)) {
       this.logger.debug(`event "${name}" dropped by sampling`);
       return;
     }
 
-    // 2. Validate, then bound each property's serialized size.
-    validateProperties(properties);
+    // Bound each property's serialized size.
     const limited = limitPayload(properties, this.config.maxPropertyBytes, this.logger);
 
     // 3. Scrub PII from values (keys are left intact so structure survives).

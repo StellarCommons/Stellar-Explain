@@ -1,26 +1,32 @@
 /**
- * Validates that every value inside `properties` is serializable to JSON.
+ * Validates that `properties` is a plain object whose values all survive
+ * JSON serialization.
  *
- * Throws a `TypeError` if:
- * - Any top-level value is a `function`, or
- * - `JSON.stringify` throws (e.g. circular references).
+ * Throws a `TypeError` if `properties` is not a non-array object, if a function,
+ * symbol or bigint appears at any depth, or if serialization fails (e.g.
+ * circular references).
  *
- * Note that the event *name* is deliberately not validated here. Callers
- * validate the name in `AnalyticsClient.track()`, where it is available;
- * keeping it out of this function is what lets `properties` be passed straight
- * through from callers that never handle a name (plugins, middleware, tests).
+ * The event *name* is validated separately in `AnalyticsClient.track()`.
  *
  * @param props - The properties object attached to an analytics event.
  * @throws {TypeError} When non-serializable values are detected.
  */
 export function validateProperties(props: Record<string, unknown>): void {
-  // Fast path: reject any explicit function values before trying JSON.stringify.
-  // A function serializes to `undefined` rather than throwing, so this is the
-  // only check that catches it — the try/catch below would pass it silently and
-  // the property would vanish from the event instead of raising.
-  for (const value of Object.values(props)) {
-    if (typeof value === 'function') {
+  if (props === null || typeof props !== 'object' || Array.isArray(props)) {
+    throw new TypeError('Event properties must be a plain object.');
+  }
+
+  // Functions and symbols serialize to nothing instead of throwing, so walk for them.
+  const seen = new Set<object>();
+  const pending: unknown[] = Object.values(props);
+  while (pending.length > 0) {
+    const value = pending.pop();
+    if (typeof value === 'function' || typeof value === 'symbol' || typeof value === 'bigint') {
       throw new TypeError('Properties contain non-serializable values');
+    }
+    if (value !== null && typeof value === 'object' && !seen.has(value)) {
+      seen.add(value);
+      pending.push(...Object.values(value));
     }
   }
 
