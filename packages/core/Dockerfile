@@ -22,8 +22,9 @@ COPY --from=builder /app/target/release/stellar-explain-core /usr/local/bin/stel
 
 RUN chmod +x /usr/local/bin/stellar-explain-core
 
-RUN adduser -S -u 10001 app
+RUN adduser -S -u 10001 app && mkdir -p /data && chown app /data
 USER app
+WORKDIR /data
 
 EXPOSE 4000
 
