@@ -29,6 +29,21 @@ describe('resolveConfig', () => {
       expect(config.apiKey).toBeUndefined();
     });
 
+    it('still applies defaults when the five common fields are all provided', () => {
+      const config = resolveConfig({
+        endpoint: 'https://ingest.example.com',
+        debug: false,
+        flushIntervalMs: 0,
+        maxQueueSize: 5,
+        sampleRate: 1,
+      });
+      expect(config.maxPropertyBytes).toBe(1024);
+      expect(config.maxEventsPerSecond).toBe(100);
+      expect(config.scrubPii).toBe(true);
+      expect(config.captureGlobalErrors).toBe(false);
+      expect(typeof config.beforeSend).toBe('function');
+    });
+
     it('uses empty string for endpoint when not provided', () => {
       const config = resolveConfig({});
       expect(config.endpoint).toBe('');

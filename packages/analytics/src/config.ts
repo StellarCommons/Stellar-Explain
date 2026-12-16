@@ -141,16 +141,10 @@ export function resolveConfig(options: Partial<AnalyticsConfig> = {}): Analytics
     Object.entries(options).filter(([, value]) => value !== undefined),
   ) as Partial<AnalyticsConfig>;
 
-  const isComplete =
-    'endpoint' in definedOptions &&
-    'debug' in definedOptions &&
-    'flushIntervalMs' in definedOptions &&
-    'maxQueueSize' in definedOptions &&
-    'sampleRate' in definedOptions;
-
-  const resolved: AnalyticsConfig = isComplete
-    ? ({ ...definedOptions } as AnalyticsConfig)
-    : { ...DEFAULTS, ...definedOptions };
+  // Always start from DEFAULTS. A caller that sets the five most common
+  // fields must still get beforeSend, maxEventsPerSecond, maxPropertyBytes and
+  // scrubPii; leaving them undefined makes the client drop every event.
+  const resolved: AnalyticsConfig = { ...DEFAULTS, ...definedOptions };
 
   validateNumericOption('sampleRate', resolved.sampleRate, 0, 1);
   validateNumericOption('flushIntervalMs', resolved.flushIntervalMs, 0);
