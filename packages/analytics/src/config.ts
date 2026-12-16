@@ -16,7 +16,12 @@ export interface AnalyticsConfig {
   debug: boolean;
   /** How often (ms) the event queue is flushed. Default: 5000. */
   flushIntervalMs: number;
-  /** Maximum number of events held in the queue before flushing. Default: 100. */
+  /**
+   * Maximum number of events held in the queue. Reaching the limit does not
+   * trigger a flush: once the queue is full each new event drops the oldest
+   * queued one and logs a warning. Flushing is driven by `flushIntervalMs` and
+   * explicit `flush()` calls. Default: 100.
+   */
   maxQueueSize: number;
   /** Fraction of events that are actually sent (0–1). Default: 1.0. */
   sampleRate: number;
