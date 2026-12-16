@@ -9,7 +9,7 @@ use tracing::{error, info, info_span};
 use utoipa::ToSchema;
 
 use crate::{
-    errors::{ApiError, AppError, ValidationError},
+    errors::{AppError, ValidationError},
     explain::account::explain_account_with_org_name,
     explain::transaction::explain_fee,
     middleware::request_id::RequestId,
@@ -78,9 +78,9 @@ pub struct AccountHistoryResponse {
     ),
     responses(
         (status = 200, description = "Account transaction history", body = AccountHistoryResponse),
-        (status = 400, description = "Invalid address or limit", body = ApiError),
-        (status = 404, description = "Account not found on the Stellar network", body = ApiError),
-        (status = 502, description = "Upstream Horizon error (UPSTREAM_ERROR)", body = ApiError),
+        (status = 400, description = "Invalid address or limit", body = inline(crate::errors::ApiError)),
+        (status = 404, description = "Account not found on the Stellar network", body = inline(crate::errors::ApiError)),
+        (status = 502, description = "Upstream Horizon error (UPSTREAM_ERROR)", body = inline(crate::errors::ApiError)),
     )
 )]
 pub async fn get_account_transactions(
@@ -117,20 +117,11 @@ pub async fn get_account_transactions(
         app_error
     })?;
 
-    let limit = match validate_limit(params.limit) {
-        Ok(limit) => limit,
-        Err(e) => {
+    let Query(params) = params
+        .map_err(|e| AppError::Validation(ValidationError::InvalidLimit(e.body_text())))?;
+
+    let limit = validate_limit(params.limit).map_err(|e| {
         let app_error = AppError::Validation(e);
-    let Query(params) = params.map_err(|e| {
-        AppError::Validation(ValidationError::InvalidLimit(e.body_text()))
-    })?;
-
-    let limit = params.limit.unwrap_or(10);
-
-    if limit == 0 || limit > 50 {
-        let app_error = AppError::Validation(ValidationError::InvalidLimit(
-            "must be between 1 and 50".to_string(),
-        ));
         info!(
             request_id = %request_id,
             address = %address,
@@ -139,9 +130,8 @@ pub async fn get_account_transactions(
             error = ?app_error,
             "request_completed"
         );
-        return Err(app_error);
-        }
-    };
+        app_error
+    })?;
 
     let order = "desc";
 
@@ -245,9 +235,9 @@ pub async fn get_account_transactions(
     ),
     responses(
         (status = 200, description = "Account explanation", body = AccountExplanationResponse),
-        (status = 400, description = "Invalid Stellar address", body = ApiError),
-        (status = 404, description = "Account not found on the Stellar network", body = ApiError),
-        (status = 502, description = "Upstream Horizon error (UPSTREAM_ERROR)", body = ApiError),
+        (status = 400, description = "Invalid Stellar address", body = inline(crate::errors::ApiError)),
+        (status = 404, description = "Account not found on the Stellar network", body = inline(crate::errors::ApiError)),
+        (status = 502, description = "Upstream Horizon error (UPSTREAM_ERROR)", body = inline(crate::errors::ApiError)),
     )
 )]
 pub async fn get_account_explanation(
