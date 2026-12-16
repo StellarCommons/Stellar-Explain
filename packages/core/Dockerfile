@@ -29,6 +29,6 @@ WORKDIR /data
 EXPOSE 4000
 
 HEALTHCHECK --interval=30s --timeout=10s --start-period=10s --retries=3 \
-    CMD wget --no-verbose --tries=1 --spider http://localhost:4000/health || exit 1
+    CMD bound=${PORT:-4000} && wget --no-verbose --tries=1 --spider "http://localhost:${bound}/health" || exit 1
 
 ENTRYPOINT ["tini", "--", "stellar-explain-core"]
