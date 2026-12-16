@@ -2,6 +2,8 @@ import Link from 'next/link';
 import AnimatedDemo from './AnimatedDemo';
 
 function HeroSection() {
+  const network =
+    process.env.NEXT_PUBLIC_STELLAR_NETWORK === 'mainnet' ? 'Mainnet' : 'Testnet';
   return (
     <section className="relative z-10 w-full max-w-6xl mx-auto px-6 sm:px-10 pt-16 pb-24 sm:pt-24 overflow-hidden">
       <div className="grid lg:grid-cols-2 gap-12 lg:gap-16 items-center min-w-0">
@@ -20,7 +22,7 @@ function HeroSection() {
               className="w-1.5 h-1.5 rounded-full animate-pulse"
               style={{ background: "var(--accent-sky)" }}
             />
-            Stellar Mainnet · Live
+            Stellar {network}
           </div>
 
           <div className="space-y-4">

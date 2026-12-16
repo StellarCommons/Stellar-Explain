@@ -42,8 +42,8 @@ export default function AppPage() {
       <div className="mb-10 mt-6">
         <div className="flex items-center gap-3 mb-3">
           <p
-            className="text-sm text-white/35 leading-relaxed"
-            style={{ fontFamily: "'IBM Plex Sans', system-ui, sans-serif" }}
+            className="text-sm leading-relaxed"
+            style={{ color: "var(--text-secondary)", fontFamily: "'IBM Plex Sans', system-ui, sans-serif" }}
           >
             Plain-English explanations for Stellar blockchain operations.
             Paste any transaction hash or account address below.
@@ -63,7 +63,9 @@ export default function AppPage() {
 
       {/* Error */}
       {error && (
-        <div className="mb-6 px-4 py-3 rounded-lg bg-red-900/20 border border-red-700/30 text-red-300 text-xs font-mono">
+        <div className="mb-6 px-4 py-3 rounded-lg text-xs font-mono"
+          style={{ background: "var(--pill-fail-bg)", color: "var(--pill-fail-text)" }}
+        >
           {error}
         </div>
       )}
@@ -71,7 +73,7 @@ export default function AppPage() {
       {/* Empty state */}
       {!error && (
         <div className="text-center py-20">
-          <p className="text-white/15 text-xs font-mono">
+          <p className="text-xs font-mono" style={{ color: "var(--text-muted)" }}>
             {tab === "tx"
               ? "enter a transaction hash to decode it"
               : "enter an account address to inspect it"}
