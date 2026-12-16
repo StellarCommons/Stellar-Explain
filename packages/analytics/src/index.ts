@@ -103,10 +103,7 @@ export {
 } from './lib/storageAvailability.js';
 
 // ── Environment and opt-out ──────────────────────────────────────────────────
-// `isNode` is deliberately not re-exported: src/env.ts does not export it yet
-// (tracked separately), and re-exporting a name that does not exist is a
-// compile error rather than a helpful placeholder.
-export { isBrowser } from './env.js';
+export { isBrowser, isNode } from './env.js';
 export { OptOutManager, optOutManager } from './optout.js';
 
 // ── Environment detection (#1084/#1085/#1086) ───────────────────────────────

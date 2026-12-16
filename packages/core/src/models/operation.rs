@@ -103,6 +103,9 @@ pub struct ManageOfferOperation {
     /// 0 = new offer, non-zero = update or cancel.
     pub offer_id: u64,
     pub offer_type: OfferType,
+    /// True for create_passive_sell_offer, which does not take offers at the same price.
+    #[serde(default)]
+    pub passive: bool,
 }
 
 /// Whether the path payment fixes the send amount or the receive amount.
@@ -200,7 +203,7 @@ impl ClaimPredicate {
     /// ```json
     /// {
     ///   "and": [
-    ///     { "relBefore": "12" },
+    ///     { "rel_before": "12" },
     ///     { "not": { "unconditional": true } }
     ///   ]
     /// }
@@ -210,13 +213,13 @@ impl ClaimPredicate {
             if obj.get("unconditional") == Some(&serde_json::Value::Bool(true)) {
                 return ClaimPredicate::Unconditional;
             }
-            if let Some(v) = obj.get("absBefore") {
+            if let Some(v) = obj.get("abs_before").or_else(|| obj.get("absBefore")) {
                 return ClaimPredicate::AbsBefore(v.as_str().unwrap_or("").to_string());
             }
-            if let Some(v) = obj.get("absBeforeEpoch") {
+            if let Some(v) = obj.get("abs_before_epoch").or_else(|| obj.get("absBeforeEpoch")) {
                 return ClaimPredicate::AbsBeforeEpoch(v.as_str().unwrap_or("").to_string());
             }
-            if let Some(v) = obj.get("relBefore") {
+            if let Some(v) = obj.get("rel_before").or_else(|| obj.get("relBefore")) {
                 return ClaimPredicate::RelBefore(v.as_str().unwrap_or("").to_string());
             }
             if let Some(arr) = obj.get("and").and_then(|a| a.as_array()) {
@@ -340,7 +343,7 @@ impl Operation {
 }
 
 use crate::models::stellar::Asset;
-use crate::services::horizon::HorizonOperation;
+use crate::services::horizon::{HorizonOperation, HorizonPathAsset};
 
 /// Format an asset from Horizon's separate code/issuer/type fields into
 /// a single display string: "XLM (native)" or "USDC (GISSUER...)".
@@ -357,6 +360,19 @@ fn format_asset(
             _ => "Unknown".to_string(),
         },
     }
+}
+
+fn format_path(path: Option<Vec<HorizonPathAsset>>) -> Vec<String> {
+    path.unwrap_or_default()
+        .iter()
+        .map(|a| {
+            format_asset(
+                a.asset_type.as_deref(),
+                a.asset_code.as_deref(),
+                a.asset_issuer.as_deref(),
+            )
+        })
+        .collect()
 }
 
 impl From<HorizonOperation> for Operation {
@@ -403,7 +419,7 @@ impl From<HorizonOperation> for Operation {
                 asset_issuer: op.asset_issuer.unwrap_or_default(),
                 limit: op.limit.unwrap_or_else(|| "0".to_string()),
             }),
-            "manage_offer" | "manage_sell_offer" | "create_passive_sell_offer" => {
+            "manage_sell_offer" | "create_passive_sell_offer" => {
                 let selling = format_asset(
                     op.selling_asset_type.as_deref(),
                     op.selling_asset_code.as_deref(),
@@ -423,6 +439,7 @@ impl From<HorizonOperation> for Operation {
                     price: op.price.unwrap_or_default(),
                     offer_id: op.offer_id.and_then(|s| s.parse::<u64>().ok()).unwrap_or(0),
                     offer_type: OfferType::Sell,
+                    passive: op.operation_type == "create_passive_sell_offer",
                 })
             }
             "manage_buy_offer" => {
@@ -445,6 +462,7 @@ impl From<HorizonOperation> for Operation {
                     price: op.price.unwrap_or_default(),
                     offer_id: op.offer_id.and_then(|s| s.parse::<u64>().ok()).unwrap_or(0),
                     offer_type: OfferType::Buy,
+                    passive: false,
                 })
             }
             "path_payment_strict_send" => {
@@ -466,7 +484,7 @@ impl From<HorizonOperation> for Operation {
                     send_amount: op.source_amount.unwrap_or_else(|| "0".to_string()),
                     dest_asset,
                     dest_amount: op.amount.unwrap_or_else(|| "0".to_string()),
-                    path: vec![],
+                    path: format_path(op.path),
                     payment_type: PathPaymentType::StrictSend,
                 })
             }
@@ -489,7 +507,7 @@ impl From<HorizonOperation> for Operation {
                     send_amount: op.source_amount.unwrap_or_else(|| "0".to_string()),
                     dest_asset,
                     dest_amount: op.amount.unwrap_or_else(|| "0".to_string()),
-                    path: vec![],
+                    path: format_path(op.path),
                     payment_type: PathPaymentType::StrictReceive,
                 })
             }
@@ -667,5 +685,37 @@ mod tests {
     fn test_format_asset_credit() {
         let result = format_asset(Some("credit_alphanum4"), Some("USDC"), Some("GISSUER"));
         assert_eq!(result, "USDC (GISSUER)");
+    }
+}
+
+#[cfg(test)]
+mod horizon_shape_tests {
+    use super::*;
+
+    #[test]
+    fn parses_snake_case_predicates() {
+        let pred = serde_json::json!({
+            "abs_before": "2025-01-01T00:00:00Z",
+            "abs_before_epoch": "1735689600"
+        });
+        assert_eq!(
+            ClaimPredicate::from_horizon_predicate(pred),
+            ClaimPredicate::AbsBefore("2025-01-01T00:00:00Z".to_string())
+        );
+    }
+
+    #[test]
+    fn keeps_path_payment_path() {
+        let op: HorizonOperation = serde_json::from_value(serde_json::json!({
+            "id": "1",
+            "transaction_hash": "h",
+            "type": "path_payment_strict_send",
+            "path": [{ "asset_type": "native" }]
+        }))
+        .unwrap();
+        let Operation::PathPayment(payment) = Operation::from(op) else {
+            panic!("expected a path payment");
+        };
+        assert_eq!(payment.path.len(), 1);
     }
 }

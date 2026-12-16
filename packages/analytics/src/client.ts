@@ -8,7 +8,7 @@ import { validateProperties } from './validate.js';
 import type { Emitter } from './emitter/index.js';
 import { NoopEmitter } from './emitter/NoopEmitter.js';
 import { MultiSink } from './sinks/MultiSink.js';
-import { HttpSink } from './sinks/HttpSink.js';
+import { BatchDeliveryError, HttpSink } from './sinks/HttpSink.js';
 import { Logger } from './lib/logger.js';
 import { RateLimiter } from './lib/rateLimiter.js';
 import { CircuitBreaker } from './lib/circuitBreaker.js';
@@ -85,6 +85,8 @@ export class AnalyticsClient {
   private timer: ReturnType<typeof setInterval> | undefined;
 
   private isOffline: boolean;
+  private destroyed = false;
+  private readonly inFlight = new Set<Promise<void>>();
   private onlineHandler: (() => void) | undefined;
   private offlineHandler: (() => void) | undefined;
   private globalErrorHandler: ((event: ErrorEvent) => void) | undefined;
@@ -185,7 +187,7 @@ export class AnalyticsClient {
     const { endpoint, apiKey, fetchImpl } = this.config;
     if (!endpoint) return new NoopEmitter();
     if (!fetchImpl && typeof fetch !== 'function') {
-      console.warn('[analytics] no fetch implementation available', 'fetch.unavailable');
+      this.logger.warn('no fetch implementation available; events will be discarded');
       return new NoopEmitter();
     }
     return new HttpSink({ endpoint, apiKey, fetchImpl });
@@ -205,6 +207,11 @@ export class AnalyticsClient {
    * because that function only ever receives `properties`; see #1243.
    */
   track(name: string, properties: Record<string, unknown> = {}): void {
+    if (this.destroyed) {
+      this.logger.debug('client destroyed — call ignored');
+      return;
+    }
+
     if (typeof name !== 'string' || name.trim() === '') {
       throw new TypeError('Event name must be a non-empty string.');
     }
@@ -230,8 +237,7 @@ export class AnalyticsClient {
       return;
     }
 
-    // 2. Validate, then bound each property's serialized size.
-    validateProperties(properties);
+    // Bound each property's serialized size.
     const limited = limitPayload(properties, this.config.maxPropertyBytes, this.logger);
 
     // 3. Scrub PII from values (keys are left intact so structure survives).
@@ -297,6 +303,20 @@ export class AnalyticsClient {
    * connectivity is restored, at which point a flush is triggered.
    */
   async flush(): Promise<void> {
+    if (this.destroyed) {
+      this.logger.debug('client destroyed — flush ignored');
+      return;
+    }
+    await this.startSend();
+  }
+
+  private startSend(): Promise<void> {
+    const sending = this.sendPending().finally(() => this.inFlight.delete(sending));
+    this.inFlight.add(sending);
+    return sending;
+  }
+
+  private async sendPending(): Promise<void> {
     if (this.isOffline) {
       this.logger.debug('offline — flush deferred');
       return;
@@ -306,8 +326,10 @@ export class AnalyticsClient {
     if (events.length === 0) return;
 
     const prepared: AnalyticsEvent[] = [];
+    // Originals are what gets requeued, so middleware is not applied twice.
+    const originals: AnalyticsEvent[] = [];
     for (const event of events) {
-      let result: AnalyticsEvent;
+      let result: AnalyticsEvent | null;
       try {
         result = await this.middleware.process(event);
       } catch (error) {
@@ -315,15 +337,17 @@ export class AnalyticsClient {
         this.deadLetter.push(event);
         continue;
       }
+      if (result === null) continue;
       prepared.push(result);
+      originals.push(event);
     }
     if (prepared.length === 0) return;
 
     const sendBatch = this.emitter.sendBatch;
     if (typeof sendBatch === 'function') {
       if (!this.circuitBreaker.canProceed()) {
-        this.logger.warn('circuit open — batch routed to dead-letter');
-        this.deadLetterAll(prepared);
+        this.logger.warn('circuit open — batch requeued');
+        this.queue.requeue(originals);
         return;
       }
 
@@ -333,16 +357,16 @@ export class AnalyticsClient {
       } catch (error) {
         this.circuitBreaker.recordFailure();
         this.logger.error(`emit failed for batch of ${prepared.length}`, error);
-        this.deadLetterAll(prepared);
+        this.deadLetterAll(error instanceof BatchDeliveryError ? error.failed : prepared);
       }
       return;
     }
 
-    for (const event of prepared) {
+    for (const [index, event] of prepared.entries()) {
       if (!this.circuitBreaker.canProceed()) {
-        this.logger.warn(`circuit open — "${event.name}" routed to dead-letter`);
-        this.deadLetter.push(event);
-        continue;
+        this.logger.warn(`circuit open — requeued ${prepared.length - index} events`);
+        this.queue.requeue(originals.slice(index));
+        return;
       }
 
       try {
@@ -383,7 +407,9 @@ export class AnalyticsClient {
     for (const item of pending) {
       let prepared: AnalyticsEvent;
       try {
-        prepared = this.middleware.processSync(item);
+        const result = this.middleware.processSync(item);
+        if (result === null) continue;
+        prepared = result;
       } catch (error) {
         this.logger.error(`sync middleware failed for "${item.name}"`, error);
         this.deadLetter.push(item);
@@ -419,9 +445,28 @@ export class AnalyticsClient {
   }
 
   /**
-   * #72/#1072 — Stop the auto-flush interval and perform a final flush.
+   * #72/#1072 — Stop timers and listeners, deliver what is queued, then
+   * destroy the emitter. Calls to `track()` and `flush()` are ignored afterwards.
    */
-  destroy(): void {
+  async destroy(): Promise<void> {
+    if (this.destroyed) return;
+    this.teardown();
+    this.startSend().catch((error) => this.logger.error('final flush failed', error));
+    // Destroying the emitter earlier would abort requests still in flight.
+    await Promise.allSettled([...this.inFlight]);
+    this.emitter.destroy?.();
+  }
+
+  /** Synchronous variant for unmount paths that cannot wait: best-effort send. */
+  destroySync(): void {
+    if (this.destroyed) return;
+    this.teardown();
+    this.flushSync();
+    this.emitter.destroy?.();
+  }
+
+  private teardown(): void {
+    this.destroyed = true;
     if (this.timer !== undefined) {
       clearInterval(this.timer);
       this.timer = undefined;
@@ -433,8 +478,6 @@ export class AnalyticsClient {
     }
     this.unbindConnectivityHandlers();
     this.unbindGlobalErrorHandler();
-    void this.flush();
-    this.emitter.destroy?.();
   }
 
   /**

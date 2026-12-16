@@ -39,6 +39,15 @@ export class EventQueue {
     this.events.push(event);
   }
 
+  /** Put undelivered events back at the front; the oldest are dropped past `maxSize`. */
+  requeue(events: readonly AnalyticsEvent[]): void {
+    this.events.unshift(...events);
+    if (this.maxSize > 0 && this.events.length > this.maxSize) {
+      const dropped = this.events.splice(0, this.events.length - this.maxSize);
+      this.logger?.warn(`Queue full (max ${this.maxSize}) — dropped ${dropped.length} old events`);
+    }
+  }
+
   /** Drains and returns all queued events, clearing the queue. */
   drain(): AnalyticsEvent[] {
     return this.events.splice(0, this.events.length);
