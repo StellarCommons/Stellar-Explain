@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { renderHook } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { AnalyticsProvider } from '../../src/react/provider.js';
@@ -12,12 +12,15 @@ function defaultWrapper({ children }: { children: ReactNode }) {
 describe('useTrackEvent (#79, #120)', () => {
   describe('error branch', () => {
     it('throws a clear error when used outside an AnalyticsProvider', () => {
-      const { result } = renderHook(() => useTrackEvent());
-
-      expect(result.error).toBeInstanceOf(Error);
-      expect(result.error?.message).toBe(
-        'useAnalytics() must be used within an <AnalyticsProvider>.',
-      );
+      // React logs the error it rethrows; keep the test output clean.
+      const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      try {
+        expect(() => renderHook(() => useTrackEvent())).toThrow(
+          'useAnalytics() must be used within an <AnalyticsProvider>.',
+        );
+      } finally {
+        logged.mockRestore();
+      }
     });
   });
 
