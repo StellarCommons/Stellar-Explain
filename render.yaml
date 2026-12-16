@@ -5,8 +5,15 @@ services:
     dockerfilePath: packages/core/Dockerfile
     dockerContext: .
     plan: free
+    branch: main
+    autoDeploy: true
+    buildFilter:
+      paths:
+        - packages/core/**
     healthCheckPath: /health
     envVars:
+      - key: ANALYTICS_READ_TOKEN
+        sync: false
       - key: STELLAR_NETWORK
         value: testnet
       - key: HORIZON_URL
