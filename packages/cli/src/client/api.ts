@@ -1,4 +1,5 @@
 import { warnInsecureUrl } from '../config/validate.js';
+import { ExitCode, exitProcess } from '../utils/exit.js';
 
 export interface ApiResponse<T> {
   success: boolean;
