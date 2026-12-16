@@ -111,10 +111,10 @@ pub fn explain_claim_claimable_balance(
 pub fn render_predicate(predicate: &ClaimPredicate) -> String {
     match predicate {
         ClaimPredicate::Unconditional => "can claim immediately".to_string(),
-        ClaimPredicate::AbsBefore(ts) => format!("claimable after {ts}"),
-        ClaimPredicate::AbsBeforeEpoch(epoch) => format!("claimable after epoch {epoch}"),
+        ClaimPredicate::AbsBefore(ts) => format!("claimable until {ts}"),
+        ClaimPredicate::AbsBeforeEpoch(epoch) => format!("claimable until epoch {epoch}"),
         ClaimPredicate::RelBefore(secs) => {
-            format!("claimable after {secs} seconds from creation")
+            format!("claimable within {secs} seconds of creation")
         }
         ClaimPredicate::And(items) => {
             let parts: Vec<String> = items.iter().map(render_predicate).collect();
@@ -124,9 +124,7 @@ pub fn render_predicate(predicate: &ClaimPredicate) -> String {
             let parts: Vec<String> = items.iter().map(render_predicate).collect();
             format!("either condition: {}", parts.join(" or "))
         }
-        ClaimPredicate::Not(inner) => {
-            format!("only if {}", negate_predicate(inner))
-        }
+        ClaimPredicate::Not(inner) => negate_predicate(inner),
         ClaimPredicate::Unrecognized(raw) => {
             format!("under an unrecognized condition (raw: {raw})")
         }
@@ -136,23 +134,23 @@ pub fn render_predicate(predicate: &ClaimPredicate) -> String {
 /// Negate a predicate for rendering inside a NOT clause.
 fn negate_predicate(predicate: &ClaimPredicate) -> String {
     match predicate {
-        ClaimPredicate::Unconditional => "the opposite of unconditional (never)".to_string(),
-        ClaimPredicate::AbsBefore(ts) => format!("after {ts} has NOT passed"),
-        ClaimPredicate::AbsBeforeEpoch(epoch) => format!("after epoch {epoch} has NOT passed"),
+        ClaimPredicate::Unconditional => "never claimable".to_string(),
+        ClaimPredicate::AbsBefore(ts) => format!("claimable after {ts}"),
+        ClaimPredicate::AbsBeforeEpoch(epoch) => format!("claimable after epoch {epoch}"),
         ClaimPredicate::RelBefore(secs) => {
-            format!("{secs} seconds have NOT elapsed since creation")
+            format!("claimable after {secs} seconds from creation")
         }
         ClaimPredicate::And(items) => {
             let parts: Vec<String> = items.iter().map(render_predicate).collect();
-            format!("NOT (both conditions: {})", parts.join(" and "))
+            format!("only if NOT (both conditions: {})", parts.join(" and "))
         }
         ClaimPredicate::Or(items) => {
             let parts: Vec<String> = items.iter().map(render_predicate).collect();
-            format!("NOT (either condition: {})", parts.join(" or "))
+            format!("only if NOT (either condition: {})", parts.join(" or "))
         }
         ClaimPredicate::Not(inner) => render_predicate(inner),
         ClaimPredicate::Unrecognized(raw) => {
-            format!("NOT (unrecognized condition: {raw})")
+            format!("only if NOT (unrecognized condition: {raw})")
         }
     }
 }
@@ -312,7 +310,7 @@ mod tests {
             }],
         };
         let explanation = explain_create_claimable_balance(&op);
-        assert!(explanation.claimant_descriptions[0].contains("only if"));
+        assert!(explanation.claimant_descriptions[0].contains("never claimable"));
     }
 
     #[test]
@@ -413,7 +411,7 @@ mod tests {
     #[test]
     fn test_render_abs_before() {
         let p = ClaimPredicate::AbsBefore("2025-01-01T00:00:00Z".to_string());
-        assert_eq!(render_predicate(&p), "claimable after 2025-01-01T00:00:00Z");
+        assert_eq!(render_predicate(&p), "claimable until 2025-01-01T00:00:00Z");
     }
 
     #[test]
@@ -421,7 +419,7 @@ mod tests {
         let p = ClaimPredicate::RelBefore("86400".to_string());
         assert_eq!(
             render_predicate(&p),
-            "claimable after 86400 seconds from creation"
+            "claimable within 86400 seconds of creation"
         );
     }
 
@@ -452,7 +450,7 @@ mod tests {
         let p = ClaimPredicate::Not(Box::new(ClaimPredicate::Unconditional));
         assert_eq!(
             render_predicate(&p),
-            "only if the opposite of unconditional (never)"
+            "never claimable"
         );
     }
 
@@ -639,6 +637,17 @@ mod tests {
         let rendered = render_predicate(&pred);
         assert!(rendered.contains("both conditions"));
         assert!(rendered.contains("either condition"));
-        assert!(rendered.contains("only if"));
+        assert!(rendered.contains("never claimable"));
+    }
+
+    #[test]
+    fn test_render_not_abs_before_and_rel_before_mean_after() {
+        let abs = ClaimPredicate::Not(Box::new(ClaimPredicate::AbsBefore("T".to_string())));
+        assert_eq!(render_predicate(&abs), "claimable after T");
+        let rel = ClaimPredicate::Not(Box::new(ClaimPredicate::RelBefore("60".to_string())));
+        assert_eq!(
+            render_predicate(&rel),
+            "claimable after 60 seconds from creation"
+        );
     }
 }
