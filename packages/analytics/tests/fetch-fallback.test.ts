@@ -9,7 +9,10 @@ describe('fetch capability fallback', () => {
   it('uses NoopEmitter and warns once when fetch is unavailable', async () => {
     vi.stubGlobal('fetch', undefined);
     const warning = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
-    const client = new AnalyticsClient({ endpoint: 'https://ingest.example.test/events' });
+    const client = new AnalyticsClient({
+      endpoint: 'https://ingest.example.test/events',
+      debug: true,
+    });
 
     expect(client.getEmitter()).toBeInstanceOf(NoopEmitter);
     client.track('safe_event');
@@ -17,7 +20,7 @@ describe('fetch capability fallback', () => {
     await client.flush();
 
     expect(warning).toHaveBeenCalledTimes(1);
-    expect(String(warning.mock.calls[0]?.[1])).toContain('fetch.unavailable');
+    expect(String(warning.mock.calls[0]?.[1])).toContain('no fetch implementation');
   });
 
   it('does not warn when a caller supplies a fetch implementation', () => {
