@@ -32,6 +32,9 @@ jobs:
       - name: Run tests
         run: npm run test
 
+      - name: Verify tag matches package version
+        run: test "cli-v$(node -p "require('./package.json').version")" = "$GITHUB_REF_NAME"
+
       - name: Publish to npm
         run: npm publish
         env:
