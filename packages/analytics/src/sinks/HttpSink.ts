@@ -25,6 +25,8 @@ export interface FetchLikeResponse {
   ok: boolean;
   status: number;
   headers?: { get(name: string): string | null };
+}
+
 /** Raised when delivery is skipped because this sink's circuit breaker is open. */
 export class CircuitOpenError extends Error {
   constructor(message = 'HttpSink circuit is open') {
