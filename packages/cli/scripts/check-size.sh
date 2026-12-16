@@ -7,7 +7,7 @@ SIZE=0
 for dir in dist bin; do
   if [ -d "$dir" ]; then
     while IFS= read -r -d '' f; do
-      sz=$(stat -c%s "$f" 2>/dev/null || echo 0)
+      sz=$(wc -c < "$f")
       SIZE=$((SIZE + sz))
     done < <(find "$dir" -type f -print0)
   fi

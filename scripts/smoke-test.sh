@@ -63,15 +63,16 @@ section() {
 
 section "Check 1 — Backend health (${BACKEND_URL}/health)"
 
-HEALTH_RESPONSE=$(curl -s --max-time 5 "${BACKEND_URL}/health" 2>/dev/null || echo "")
+HEALTH_RESPONSE=$(curl -fsS --max-time 5 "${BACKEND_URL}/health" 2>/dev/null || echo "")
 
-if [ -z "$HEALTH_RESPONSE" ]; then
+if [ -z "$HEALTH_RESPONSE" ] || ! echo "$HEALTH_RESPONSE" | grep -q '"status"'; then
   fail "Backend is not reachable at ${BACKEND_URL}"
   echo ""
   echo -e "${YELLOW}  → Make sure the Rust backend is running:${NC}"
   echo "     cd packages/core && cargo run"
   echo "     OR: docker-compose up --build"
   echo ""
+  echo -e "${RED}✗ ${FAILED} check(s) failed, ${PASSED} passed (${PASSED}/$((PASSED + FAILED)))${NC}"
   exit 1
 else
   pass "Backend is reachable — response: ${HEALTH_RESPONSE}"
@@ -81,11 +82,10 @@ fi
 
 section "Check 2 — Backend transaction response shape"
 
-TX_RESPONSE=$(curl -s --max-time 10 "${BACKEND_URL}/tx/${TX_HASH}" 2>/dev/null || echo "")
+TX_RESPONSE=$(curl -fsS --max-time 10 "${BACKEND_URL}/tx/${TX_HASH}" 2>/dev/null || echo "")
 
 if [ -z "$TX_RESPONSE" ]; then
   fail "No response from ${BACKEND_URL}/tx/${TX_HASH}"
-  FAILED=$((FAILED + 1))
 else
   # Validate each required field exists in the response
   ALL_FIELDS_PRESENT=true
@@ -107,7 +107,7 @@ fi
 
 section "Check 3 — Frontend proxy health (${FRONTEND_URL}/api/health)"
 
-PROXY_HEALTH=$(curl -s --max-time 5 "${FRONTEND_URL}/api/health" 2>/dev/null || echo "")
+PROXY_HEALTH=$(curl -fsS --max-time 5 "${FRONTEND_URL}/api/health" 2>/dev/null || echo "")
 
 if [ -z "$PROXY_HEALTH" ]; then
   fail "Frontend proxy is not reachable at ${FRONTEND_URL}"
@@ -116,7 +116,6 @@ if [ -z "$PROXY_HEALTH" ]; then
   echo "     cd packages/ui && npm run dev"
   echo "     OR: docker-compose up --build"
   echo ""
-  FAILED=$((FAILED + 1))
 else
   pass "Frontend proxy is reachable — response: ${PROXY_HEALTH}"
 fi
@@ -125,11 +124,10 @@ fi
 
 section "Check 4 — Frontend proxy transaction (${FRONTEND_URL}/api/tx/${TX_HASH})"
 
-PROXY_TX=$(curl -s --max-time 10 "${FRONTEND_URL}/api/tx/${TX_HASH}" 2>/dev/null || echo "")
+PROXY_TX=$(curl -fsS --max-time 10 "${FRONTEND_URL}/api/tx/${TX_HASH}" 2>/dev/null || echo "")
 
 if [ -z "$PROXY_TX" ]; then
   fail "No response from frontend proxy at ${FRONTEND_URL}/api/tx/${TX_HASH}"
-  FAILED=$((FAILED + 1))
 else
   # Check the proxy response contains the correct transaction hash
   if echo "$PROXY_TX" | grep -q "\"${TX_HASH}\""; then
@@ -162,7 +160,7 @@ echo ""
 echo "─────────────────────────────────────────────"
 
 if [ "$FAILED" -eq 0 ]; then
-  echo -e "${GREEN}✓ All checks passed (${PASSED}/${PASSED})${NC}"
+  echo -e "${GREEN}✓ All checks passed (${PASSED}/$((PASSED + FAILED)))${NC}"
   echo ""
   echo "  Full stack is connected and working:"
   echo "  Browser → Next.js (${FRONTEND_URL}) → Rust backend (${BACKEND_URL}) → Horizon"
