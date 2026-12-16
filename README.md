@@ -46,6 +46,12 @@ curl https://stellar-explain-core.onrender.com/tx/b9d0b2292c4e09e8eb22d036171491
 
 > The backend runs on Render's free tier and is kept alive with a GitHub Actions keep-alive cron (every 5 min).
 
+#### Cold starts and the external pinger fallback
+
+GitHub's scheduled workflows are best-effort: runs can be delayed or skipped, so the free Render instance can still go to sleep and the first request after that takes 10s or more. The keep-alive workflow logs the `/health` response time for every run and raises a warning when it is slower than 5s; a warning means the schedule did not keep the instance warm.
+
+To avoid cold starts reliably, also point an external uptime monitor at the health endpoint, for example [UptimeRobot](https://uptimerobot.com), [Better Stack](https://betterstack.com/uptime) or [cron-job.org](https://cron-job.org), with a 5 minute interval and a `GET` to `https://stellar-explain-core.onrender.com/health` (expect HTTP 200). If you run your own deployment, set the `BACKEND_HEALTH_URL` repository variable so the workflow pings your URL instead.
+
 ---
 
 ## 🖥️ CLI

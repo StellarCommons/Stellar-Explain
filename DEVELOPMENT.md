@@ -185,7 +185,7 @@ The backend is deployed via **Render Blueprint** (`render.yaml` at repo root).
 
 - Runtime: Docker (`packages/core/Dockerfile`)
 - Rust version: 1.88 (required for let-chains)
-- Keep-alive: GitHub Actions cron every 5 min (`.github/workflows/keep-alive.yml`)
+- Keep-alive: GitHub Actions cron every 5 min (`.github/workflows/keep-alive.yml`), which logs the response time and warns above 5s; add an external pinger for a reliable guarantee (see the README)
 - Health check: `GET /health`
 
 ---

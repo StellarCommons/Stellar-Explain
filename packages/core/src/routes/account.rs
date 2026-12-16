@@ -43,6 +43,13 @@ fn validate_limit(limit: Option<u32>) -> Result<u32, ValidationError> {
     Ok(limit)
 }
 
+/// The error for a `limit` that is not a whole number at all.
+fn malformed_limit_error() -> ValidationError {
+    ValidationError::InvalidLimit(format!(
+        "must be a whole number between 1 and {MAX_LIMIT}"
+    ))
+}
+
 #[derive(Debug, Deserialize)]
 pub struct AccountTransactionsQuery {
     pub limit: Option<u32>,
@@ -117,21 +124,38 @@ pub async fn get_account_transactions(
         app_error
     })?;
 
-    let Query(params) = params
-        .map_err(|e| AppError::Validation(ValidationError::InvalidLimit(e.body_text())))?;
-
-    let limit = validate_limit(params.limit).map_err(|e| {
-        let app_error = AppError::Validation(e);
+    // A malformed query string (`?limit=abc`, `?limit=-1`, or a number that does
+    // not fit in a `u32`) gets a friendly message. The parser's own wording is
+    // logged for operators but never returned, because it exposes internals.
+    let Query(params) = params.map_err(|rejection| {
+        let app_error = AppError::Validation(malformed_limit_error());
         info!(
             request_id = %request_id,
             address = %address,
             status = app_error.status_code().as_u16(),
             total_duration_ms = request_started_at.elapsed().as_millis() as u64,
+            rejection = %rejection.body_text(),
             error = ?app_error,
             "request_completed"
         );
         app_error
     })?;
+
+    let limit = match validate_limit(params.limit) {
+        Ok(limit) => limit,
+        Err(e) => {
+            let app_error = AppError::Validation(e);
+            info!(
+                request_id = %request_id,
+                address = %address,
+                status = app_error.status_code().as_u16(),
+                total_duration_ms = request_started_at.elapsed().as_millis() as u64,
+                error = ?app_error,
+                "request_completed"
+            );
+            return Err(app_error);
+        }
+    };
 
     let order = "desc";
 
@@ -344,6 +368,21 @@ mod tests {
     fn test_max_limit_accepted() {
         let limit = validate(Some(50)).unwrap();
         assert_eq!(limit, 50);
+    }
+
+    #[test]
+    fn test_malformed_limit_message_is_friendly() {
+        let message = malformed_limit_error().to_string();
+        assert_eq!(
+            message,
+            "Invalid limit: must be a whole number between 1 and 50"
+        );
+        assert!(!message.contains("deserialize"));
+        assert!(!message.contains("digit"));
+        assert!(matches!(
+            malformed_limit_error(),
+            ValidationError::InvalidLimit(_)
+        ));
     }
 
     #[test]
