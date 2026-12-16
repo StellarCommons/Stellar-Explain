@@ -103,6 +103,9 @@ pub struct ManageOfferOperation {
     /// 0 = new offer, non-zero = update or cancel.
     pub offer_id: u64,
     pub offer_type: OfferType,
+    /// True for create_passive_sell_offer, which does not take offers at the same price.
+    #[serde(default)]
+    pub passive: bool,
 }
 
 /// Whether the path payment fixes the send amount or the receive amount.
@@ -403,7 +406,7 @@ impl From<HorizonOperation> for Operation {
                 asset_issuer: op.asset_issuer.unwrap_or_default(),
                 limit: op.limit.unwrap_or_else(|| "0".to_string()),
             }),
-            "manage_offer" | "manage_sell_offer" | "create_passive_sell_offer" => {
+            "manage_sell_offer" | "create_passive_sell_offer" => {
                 let selling = format_asset(
                     op.selling_asset_type.as_deref(),
                     op.selling_asset_code.as_deref(),
@@ -423,6 +426,7 @@ impl From<HorizonOperation> for Operation {
                     price: op.price.unwrap_or_default(),
                     offer_id: op.offer_id.and_then(|s| s.parse::<u64>().ok()).unwrap_or(0),
                     offer_type: OfferType::Sell,
+                    passive: op.operation_type == "create_passive_sell_offer",
                 })
             }
             "manage_buy_offer" => {
@@ -445,6 +449,7 @@ impl From<HorizonOperation> for Operation {
                     price: op.price.unwrap_or_default(),
                     offer_id: op.offer_id.and_then(|s| s.parse::<u64>().ok()).unwrap_or(0),
                     offer_type: OfferType::Buy,
+                    passive: false,
                 })
             }
             "path_payment_strict_send" => {

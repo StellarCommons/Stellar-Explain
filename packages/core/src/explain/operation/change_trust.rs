@@ -1,5 +1,9 @@
 use crate::models::operation::ChangeTrustOperation;
+use crate::models::stellar::Amount;
 use serde::{Deserialize, Serialize};
+
+/// Horizon's limit for a trust line with no cap.
+const UNLIMITED: &str = "922337203685.4775807";
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct ChangeTrustExplanation {
@@ -27,10 +31,16 @@ pub struct ChangeTrustExplanation {
 /// A limit of "0" means the account is removing an existing trust line.
 /// Any other limit means the account is adding or updating a trust line.
 pub fn explain_change_trust(op: &ChangeTrustOperation) -> ChangeTrustExplanation {
-    let is_removal = op.limit == "0";
+    // Horizon formats amounts with 7 decimals ("0.0000000"), so compare numerically.
+    let is_removal = op.limit.parse::<Amount>().is_ok_and(|a| a.is_zero());
 
     let summary = if is_removal {
         format!("{} removed trust for {}.", op.trustor, op.asset_code)
+    } else if op.limit == UNLIMITED {
+        format!(
+            "{} opted in to hold an unlimited amount of {} issued by {}.",
+            op.trustor, op.asset_code, op.asset_issuer
+        )
     } else {
         format!(
             "{} opted in to hold up to {} {} issued by {}.",
@@ -65,6 +75,14 @@ mod tests {
             asset_issuer: asset_issuer.to_string(),
             limit: limit.to_string(),
         }
+    }
+
+    #[test]
+    fn test_horizon_formatted_zero_is_removal_and_max_is_unlimited() {
+        let removed = make_change_trust("GAAAA", "USDC", "GBBB", "0.0000000");
+        assert!(explain_change_trust(&removed).is_removal);
+        let open = make_change_trust("GAAAA", "USDC", "GBBB", "922337203685.4775807");
+        assert!(explain_change_trust(&open).summary.contains("unlimited"));
     }
 
     #[test]
