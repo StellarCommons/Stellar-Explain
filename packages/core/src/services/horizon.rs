@@ -208,7 +208,12 @@ impl HorizonClient {
         &self,
         hash: &str,
     ) -> Result<Vec<HorizonOperation>, HorizonError> {
-        let url = format!("{}/transactions/{}/operations", self.base_url, hash);
+        // Horizon returns 10 records by default. A transaction holds at most 100 operations,
+        // so one page of the maximum size (200) has all of them.
+        let url = format!(
+            "{}/transactions/{}/operations?limit=200&order=asc",
+            self.base_url, hash
+        );
 
         let res = self
             .client
