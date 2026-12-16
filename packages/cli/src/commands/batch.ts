@@ -46,9 +46,13 @@ export function registerBatchCommand(program: Command): void {
       }
 
       const client = new ApiClient(opts.parent.opts.url);
-      const concurrency = clampConcurrency(Number(opts.concurrency));
+      const requested = Number(opts.concurrency);
+      if (!Number.isInteger(requested) || requested < 1 || requested > 10) {
+        exitProcess(ExitCode.INPUT_ERROR, `Invalid --concurrency "${opts.concurrency}". Expected an integer from 1 to 10.`);
+      }
+      const concurrency = clampConcurrency(requested);
 
-      await mapWithConcurrency(items, concurrency, async (item) => {
+      const results = await mapWithConcurrency(items, concurrency, async (item) => {
         try {
           let data: unknown;
           if (item.type === 'tx') {
@@ -56,13 +60,17 @@ export function registerBatchCommand(program: Command): void {
           } else if (item.type === 'account') {
             data = await client.explainAccount(item.identifier);
           } else {
-            console.error(`Unknown type: ${item.type}`);
-            return;
+            const error = `Unknown type: ${item.type}`;
+            console.error(error);
+            return { type: item.type, identifier: item.identifier, error };
           }
-          console.log(JSON.stringify({ type: item.type, identifier: item.identifier, result: data }, null, 2));
+          return { type: item.type, identifier: item.identifier, result: data };
         } catch (err) {
-          console.error(`Failed: ${item.type} ${item.identifier}: ${err}`);
+          const error = err instanceof Error ? err.message : String(err);
+          console.error(`Failed: ${item.type} ${item.identifier}: ${error}`);
+          return { type: item.type, identifier: item.identifier, error };
         }
       });
+      console.log(JSON.stringify(results, null, 2));
     });
 }

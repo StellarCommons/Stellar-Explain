@@ -52,16 +52,26 @@ export class ApiClient {
       }
       throw err;
     }
-    clearTimeout(timer);
 
-    if (!response.ok) {
-      const bodyText = await response.text();
-      throw new Error(
-        `API error: ${response.status} ${response.statusText} — ${bodyText.slice(0, 200)}`
-      );
+    let raw: string;
+    try {
+      if (!response.ok) {
+        const bodyText = await response.text();
+        throw new Error(
+          `API error: ${response.status} ${response.statusText} — ${bodyText.slice(0, 200)}`
+        );
+      }
+      raw = await response.text();
+    } catch (err: unknown) {
+      if (err instanceof DOMException && err.name === 'AbortError') {
+        throw new Error(
+          `Request timed out after ${this.timeoutMs / 1000}s. Check your connection and try again.`
+        );
+      }
+      throw err;
+    } finally {
+      clearTimeout(timer);
     }
-
-    const raw = await response.text();
     let parsed: ApiResponse<T>;
     try {
       parsed = JSON.parse(raw) as ApiResponse<T>;
@@ -79,15 +89,14 @@ export class ApiClient {
 
   async explainTx(hash: string): Promise<unknown> {
     if (!TX_HASH_RE.test(hash)) {
-      exitProcess(ExitCode.INPUT_ERROR, 'Invalid transaction hash. Expected 64 hexadecimal characters.');
+      throw new Error('Invalid transaction hash. Expected 64 hexadecimal characters.');
     }
     return this.get(`/tx/${encodeURIComponent(hash)}`);
   }
 
   async explainAccount(address: string): Promise<unknown> {
     if (!ACCOUNT_ADDRESS_RE.test(address)) {
-      exitProcess(
-        ExitCode.INPUT_ERROR,
+      throw new Error(
         'Invalid account address. Expected a Stellar public key starting with G (56 characters).'
       );
     }
