@@ -6,6 +6,7 @@ import { fetchAccountHistory } from '@/lib/api';
 import type { AccountHistoryTransaction } from '@/types';
 import { Card } from '@/components/Card';
 import { Label } from '@/components/Label';
+import { formatLedgerTime } from '@/lib/formatters';
 
 interface TransactionHistoryTabProps {
   address: string;
@@ -13,7 +14,9 @@ interface TransactionHistoryTabProps {
 
 function relativeTime(iso: string | null): string {
   if (!iso) return '—';
-  const diff = Date.now() - new Date(iso).getTime();
+  const t = new Date(iso).getTime();
+  if (Number.isNaN(t)) return iso;
+  const diff = Math.max(0, Date.now() - t);
   const mins = Math.floor(diff / 60_000);
   if (mins < 1) return 'just now';
   if (mins < 60) return `${mins}m ago`;
@@ -52,7 +55,13 @@ function TxRow({ tx }: { tx: AccountHistoryTransaction }) {
       <div className="flex-1 min-w-0">
         <p className="text-sm text-white/80 truncate leading-snug">{tx.summary}</p>
         <p className="text-[11px] font-mono text-white/30 mt-0.5">
-          {relativeTime(tx.ledger_closed_at)}
+          {tx.ledger_closed_at ? (
+            <time dateTime={tx.ledger_closed_at} title={formatLedgerTime(tx.ledger_closed_at)}>
+              {relativeTime(tx.ledger_closed_at)}
+            </time>
+          ) : (
+            relativeTime(tx.ledger_closed_at)
+          )}
         </p>
       </div>
 
@@ -76,6 +85,7 @@ export function TransactionHistoryTab({ address }: TransactionHistoryTabProps) {
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [loadMoreError, setLoadMoreError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -95,13 +105,14 @@ export function TransactionHistoryTab({ address }: TransactionHistoryTabProps) {
   const loadMore = async () => {
     if (!nextCursor || loadingMore) return;
     setLoadingMore(true);
+    setLoadMoreError(null);
     try {
       const result = await fetchAccountHistory(address, 10, nextCursor);
       setTransactions((prev) => [...prev, ...result.transactions]);
       setNextCursor(result.next_cursor);
       setHasMore(result.has_more);
     } catch {
-      setError('Failed to load more transactions.');
+      setLoadMoreError('Failed to load more transactions.');
     } finally {
       setLoadingMore(false);
     }
@@ -152,13 +163,17 @@ export function TransactionHistoryTab({ address }: TransactionHistoryTabProps) {
         ))}
       </Card>
 
+      {loadMoreError && (
+        <p className="text-xs text-red-400" role="alert">{loadMoreError}</p>
+      )}
+
       {hasMore && (
         <button
           onClick={loadMore}
           disabled={loadingMore}
           className="w-full py-2 text-xs font-mono text-sky-400 hover:text-sky-300 disabled:text-white/20 transition-colors"
         >
-          {loadingMore ? 'Loading…' : 'Load more'}
+          {loadingMore ? 'Loading…' : loadMoreError ? 'Retry' : 'Load more'}
         </button>
       )}
     </div>
