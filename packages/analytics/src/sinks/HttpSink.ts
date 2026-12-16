@@ -25,11 +25,24 @@ export interface FetchLikeResponse {
   ok: boolean;
   status: number;
   headers?: { get(name: string): string | null };
+}
+
 /** Raised when delivery is skipped because this sink's circuit breaker is open. */
 export class CircuitOpenError extends Error {
   constructor(message = 'HttpSink circuit is open') {
     super(message);
     this.name = 'CircuitOpenError';
+  }
+}
+
+/** Thrown by `sendBatch` with only the events that were not delivered. */
+export class BatchDeliveryError extends Error {
+  constructor(
+    readonly failed: AnalyticsEvent[],
+    readonly cause: unknown,
+  ) {
+    super(cause instanceof Error ? cause.message : 'analytics batch delivery failed');
+    this.name = 'BatchDeliveryError';
   }
 }
 
@@ -72,6 +85,8 @@ export interface HttpSinkOptions {
   maxBatchBytes?: number;
   /** Alias of {@link HttpSinkOptions.maxBatchBytes}. */
   maxBatchBodyBytes?: number;
+  /** Dead letters kept; the oldest are dropped first. Default 1000. */
+  maxDeadLetters?: number;
   /** Inject a `fetch` implementation (tests, or non-standard transports). */
   fetchImpl?: FetchLike;
 }
@@ -107,6 +122,7 @@ export class HttpSink implements Emitter {
   private readonly batchSize: number;
   private readonly maxBatchBytes: number;
   private readonly fetchImpl?: FetchLike;
+  private readonly maxDeadLetters: number;
   private readonly deadLetters: AnalyticsEvent[] = [];
   private readonly pendingDelays = new Map<ReturnType<typeof setTimeout>, () => void>();
   private destroyed = false;
@@ -132,6 +148,7 @@ export class HttpSink implements Emitter {
     this.batchSize = options.batchSize ?? 50;
     this.maxBatchBytes = options.maxBatchBytes ?? options.maxBatchBodyBytes ?? 500 * 1024;
     this.fetchImpl = options.fetchImpl;
+    this.maxDeadLetters = options.maxDeadLetters ?? 1000;
   }
 
   /**
@@ -139,12 +156,12 @@ export class HttpSink implements Emitter {
    * backoff. Throws once the budget is exhausted.
    */
   async send(event: AnalyticsEvent): Promise<void> {
-    if (this.useBeacon && this.beaconSupported()) {
-      this.sendBeacon(event);
+    // A beacon cannot carry headers, and it reports refusal with `false`.
+    if (this.useBeacon && !this.needsHeaders() && this.beaconSupported() && this.sendBeacon(event)) {
       return;
     }
 
-    await this.post(event);
+    await this.post(event, this.useBeacon);
   }
 
   /**
@@ -174,9 +191,17 @@ export class HttpSink implements Emitter {
     }
     if (current.length > 0) batches.push(current);
 
+    const failed: AnalyticsEvent[] = [];
+    let firstError: unknown;
     for (const batch of batches) {
-      await this.request(this.endpoint, this.batchBody(batch), batch);
+      try {
+        await this.request(this.endpoint, this.batchBody(batch), batch);
+      } catch (error) {
+        failed.push(...batch);
+        firstError ??= error;
+      }
     }
+    if (failed.length > 0) throw new BatchDeliveryError(failed, firstError);
   }
 
   /**
@@ -187,7 +212,7 @@ export class HttpSink implements Emitter {
    */
   sendBeacon(event: AnalyticsEvent): boolean {
     const normalized = this.toIngestEvent(event);
-    if (typeof navigator !== 'undefined' && typeof navigator.sendBeacon === 'function') {
+    if (!this.needsHeaders() && this.beaconSupported()) {
       const blob = new Blob([JSON.stringify(normalized)], { type: 'application/json' });
       return navigator.sendBeacon(this.endpoint, blob);
     }
@@ -196,6 +221,10 @@ export class HttpSink implements Emitter {
       return true;
     }
     return false;
+  }
+
+  private needsHeaders(): boolean {
+    return Boolean(this.apiKey) || Object.keys(this.headers).length > 0;
   }
 
   /**
@@ -242,8 +271,8 @@ export class HttpSink implements Emitter {
     return candidate;
   }
 
-  private async post(event: AnalyticsEvent): Promise<void> {
-    await this.request(this.endpoint, JSON.stringify(this.toIngestEvent(event)), [event]);
+  private async post(event: AnalyticsEvent, keepalive = false): Promise<void> {
+    await this.request(this.endpoint, JSON.stringify(this.toIngestEvent(event)), [event], keepalive);
   }
 
   /** POST `body`, applying the circuit breaker, retries and dead-lettering. */
@@ -251,6 +280,7 @@ export class HttpSink implements Emitter {
     url: string,
     body: string,
     deadLetterOnFailure: readonly AnalyticsEvent[],
+    keepalive = false,
   ): Promise<void> {
     if (!this.circuitBreaker.canProceed()) {
       // Circuit open — record the event rather than dropping it silently, so an
@@ -272,12 +302,17 @@ export class HttpSink implements Emitter {
 
     for (let attempt = 0; attempt <= this.maxRetries; attempt++) {
       if (attempt > 0) {
-        await this.delay(this.retryDelay(attempt, lastResponse));
-        if (this.destroyed) throw new Error('HttpSink destroyed');
+        if (!this.destroyed) await this.delay(this.retryDelay(attempt, lastResponse));
+        if (this.destroyed) {
+          // Fall through to the failure path so the events are not lost.
+          lastStatus = 0;
+          lastError = new Error('HttpSink destroyed');
+          break;
+        }
       }
 
       try {
-        const response = await doFetch(url, this.init(body));
+        const response = await doFetch(url, this.init(body, keepalive));
         if (response.ok) {
           this.circuitBreaker.recordSuccess();
           return;
@@ -316,6 +351,8 @@ export class HttpSink implements Emitter {
 
   private deadLetterAll(events: readonly AnalyticsEvent[]): void {
     this.deadLetters.push(...events);
+    const excess = this.deadLetters.length - this.maxDeadLetters;
+    if (excess > 0) this.deadLetters.splice(0, excess);
   }
 
   private delay(ms: number): Promise<void> {
