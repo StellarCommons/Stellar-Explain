@@ -311,6 +311,7 @@ fn explain_operation(
         Operation::ManageOffer(manage_offer) => {
             let explanation = explain_manage_offer(manage_offer);
             let operation_type = match manage_offer.offer_type {
+                OfferType::Sell if manage_offer.passive => "create_passive_sell_offer",
                 OfferType::Sell => "manage_sell_offer",
                 OfferType::Buy => "manage_buy_offer",
             };

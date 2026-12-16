@@ -10,9 +10,9 @@ export interface Plugin {
   /**
    * Called for every event on flush, in registration order.
    * Return a (possibly modified) event, or the original/previous event to
-   * leave it unchanged.
+   * leave it unchanged. Return `null` to drop the event.
    */
-  beforeSend?(event: AnalyticsEvent): AnalyticsEvent | Promise<AnalyticsEvent>;
+  beforeSend?(event: AnalyticsEvent): AnalyticsEvent | null | Promise<AnalyticsEvent | null>;
 }
 
 /**

@@ -9,7 +9,7 @@ use tracing::{error, info, info_span};
 use utoipa::ToSchema;
 
 use crate::{
-    errors::{ApiError, AppError, ValidationError},
+    errors::{AppError, ValidationError},
     explain::account::explain_account_with_org_name,
     explain::transaction::explain_fee,
     middleware::request_id::RequestId,
@@ -85,9 +85,9 @@ pub struct AccountHistoryResponse {
     ),
     responses(
         (status = 200, description = "Account transaction history", body = AccountHistoryResponse),
-        (status = 400, description = "Invalid address or limit", body = ApiError),
-        (status = 404, description = "Account not found on the Stellar network", body = ApiError),
-        (status = 502, description = "Upstream Horizon error (UPSTREAM_ERROR)", body = ApiError),
+        (status = 400, description = "Invalid address or limit", body = inline(crate::errors::ApiError)),
+        (status = 404, description = "Account not found on the Stellar network", body = inline(crate::errors::ApiError)),
+        (status = 502, description = "Upstream Horizon error (UPSTREAM_ERROR)", body = inline(crate::errors::ApiError)),
     )
 )]
 pub async fn get_account_transactions(
@@ -259,9 +259,9 @@ pub async fn get_account_transactions(
     ),
     responses(
         (status = 200, description = "Account explanation", body = AccountExplanationResponse),
-        (status = 400, description = "Invalid Stellar address", body = ApiError),
-        (status = 404, description = "Account not found on the Stellar network", body = ApiError),
-        (status = 502, description = "Upstream Horizon error (UPSTREAM_ERROR)", body = ApiError),
+        (status = 400, description = "Invalid Stellar address", body = inline(crate::errors::ApiError)),
+        (status = 404, description = "Account not found on the Stellar network", body = inline(crate::errors::ApiError)),
+        (status = 502, description = "Upstream Horizon error (UPSTREAM_ERROR)", body = inline(crate::errors::ApiError)),
     )
 )]
 pub async fn get_account_explanation(
