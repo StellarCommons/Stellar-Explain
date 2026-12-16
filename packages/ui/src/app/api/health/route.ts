@@ -6,6 +6,7 @@ export async function GET() {
   try {
     const res = await fetch(`${API_URL}/health`, {
       headers: { Accept: 'application/json' },
+      signal: AbortSignal.timeout(10_000),
     });
 
     const text = await res.text();
@@ -13,10 +14,11 @@ export async function GET() {
       status: res.status,
       headers: { 'Content-Type': 'application/json' },
     });
-  } catch {
+  } catch (err) {
+    const timedOut = err instanceof Error && err.name === 'TimeoutError';
     return NextResponse.json(
-      { error: { code: 'UPSTREAM_ERROR', message: 'Backend is unavailable' } },
-      { status: 502 }
+      { error: { code: timedOut ? 'UPSTREAM_TIMEOUT' : 'UPSTREAM_ERROR', message: timedOut ? 'Backend timed out' : 'Backend is unavailable' } },
+      { status: timedOut ? 504 : 502 }
     );
   }
 }
