@@ -8,7 +8,7 @@ import { validateProperties } from './validate.js';
 import type { Emitter } from './emitter/index.js';
 import { NoopEmitter } from './emitter/NoopEmitter.js';
 import { MultiSink } from './sinks/MultiSink.js';
-import { HttpSink } from './sinks/HttpSink.js';
+import { BatchDeliveryError, HttpSink } from './sinks/HttpSink.js';
 import { Logger } from './lib/logger.js';
 import { RateLimiter } from './lib/rateLimiter.js';
 import { CircuitBreaker } from './lib/circuitBreaker.js';
@@ -355,7 +355,7 @@ export class AnalyticsClient {
       } catch (error) {
         this.circuitBreaker.recordFailure();
         this.logger.error(`emit failed for batch of ${prepared.length}`, error);
-        this.deadLetterAll(prepared);
+        this.deadLetterAll(error instanceof BatchDeliveryError ? error.failed : prepared);
       }
       return;
     }

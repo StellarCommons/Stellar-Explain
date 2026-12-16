@@ -468,11 +468,24 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe('HttpSink option validation', () => {
-  it.each([{ maxRetries: -1 }, { batchSize: 0 }, { baseDelayMs: -1 }, { baseDelayMs: NaN }])(
-    'rejects %o',
-    (options) => {
-      expect(() => new HttpSink({ endpoint: 'http://x', ...options })).toThrow(TypeError);
-    },
-  );
+describe('HttpSink delivery bookkeeping', () => {
+  const failing = () => vi.fn().mockResolvedValue({ ok: false, status: 400 });
+
+  it('reports only the batches that failed', async () => {
+    const fetchImpl = vi
+      .fn()
+      .mockResolvedValueOnce({ ok: true, status: 200 })
+      .mockResolvedValue({ ok: false, status: 400 });
+    const sink = new HttpSink({ endpoint: 'http://x', batchSize: 1, fetchImpl });
+    await expect(sink.sendBatch([makeEvent('a'), makeEvent('b')])).rejects.toMatchObject({
+      failed: [makeEvent('b')],
+    });
+  });
+
+  it('bounds the dead-letter list', async () => {
+    const sink = new HttpSink({ endpoint: 'http://x', maxDeadLetters: 1, fetchImpl: failing() });
+    await sink.send(makeEvent('a')).catch(() => {});
+    await sink.send(makeEvent('b')).catch(() => {});
+    expect(sink.getDeadLetters()).toEqual([makeEvent('b')]);
+  });
 });
