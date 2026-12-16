@@ -186,7 +186,7 @@ describe('#94 breaker wired into the client', () => {
     vi.useRealTimers();
   });
 
-  it('trip the breaker and short-circuit subsequent sends to the dead-letter', async () => {
+  it('trip the breaker and requeue events while it is open', async () => {
     const failing = { send: vi.fn().mockRejectedValue(new Error('down')) };
     const client = new AnalyticsClient(
       { maxEventsPerSecond: 50, circuitBreaker: { failureThreshold: 3 } },
@@ -207,6 +207,7 @@ describe('#94 breaker wired into the client', () => {
     client.track('d');
     await client.flush();
     expect(failing.send).toHaveBeenCalledTimes(3);
-    expect(client.getDeadLetter().size).toBe(4);
+    expect(client.getDeadLetter().size).toBe(3);
+    expect(client.getQueue().size).toBe(1);
   });
 });

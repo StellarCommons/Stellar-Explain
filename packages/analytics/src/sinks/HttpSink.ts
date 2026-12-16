@@ -25,6 +25,8 @@ export interface FetchLikeResponse {
   ok: boolean;
   status: number;
   headers?: { get(name: string): string | null };
+}
+
 /** Raised when delivery is skipped because this sink's circuit breaker is open. */
 export class CircuitOpenError extends Error {
   constructor(message = 'HttpSink circuit is open') {
@@ -58,6 +60,8 @@ export interface HttpSinkOptions {
   maxRetries?: number;
   /** Base delay for exponential backoff, in ms. Default 200. */
   baseDelayMs?: number;
+  /** Upper bound for any retry delay, including `Retry-After`. Default 30000. */
+  maxDelayMs?: number;
   /**
    * #87 — prefer `navigator.sendBeacon` for `send()`. Useful for
    * fire-and-forget paths (page unload) where beacon is most reliable.
@@ -103,6 +107,7 @@ export class HttpSink implements Emitter {
   private readonly circuitBreaker: CircuitBreaker;
   private readonly maxRetries: number;
   private readonly baseDelayMs: number;
+  private readonly maxDelayMs: number;
   private readonly useBeacon: boolean;
   private readonly batchSize: number;
   private readonly maxBatchBytes: number;
@@ -131,6 +136,16 @@ export class HttpSink implements Emitter {
     this.useBeacon = options.useBeacon ?? false;
     this.batchSize = options.batchSize ?? 50;
     this.maxBatchBytes = options.maxBatchBytes ?? options.maxBatchBodyBytes ?? 500 * 1024;
+    this.maxDelayMs = options.maxDelayMs ?? 30_000;
+    if (!Number.isInteger(this.maxRetries) || this.maxRetries < 0) {
+      throw new TypeError('HttpSink maxRetries must be a non-negative integer');
+    }
+    if (!Number.isInteger(this.batchSize) || this.batchSize < 1) {
+      throw new TypeError('HttpSink batchSize must be a positive integer');
+    }
+    if (!(this.baseDelayMs >= 0) || !(this.maxDelayMs >= 0)) {
+      throw new TypeError('HttpSink baseDelayMs and maxDelayMs must be non-negative numbers');
+    }
     this.fetchImpl = options.fetchImpl;
   }
 
@@ -288,6 +303,7 @@ export class HttpSink implements Emitter {
         if (!this.isRetryable(response.status)) break;
       } catch (error) {
         lastResponse = undefined;
+        lastStatus = 0;
         lastError = error;
       }
     }
@@ -303,6 +319,10 @@ export class HttpSink implements Emitter {
   }
 
   private retryDelay(attempt: number, response?: FetchLikeResponse): number {
+    return Math.min(this.uncappedDelay(attempt, response), this.maxDelayMs);
+  }
+
+  private uncappedDelay(attempt: number, response?: FetchLikeResponse): number {
     const retryAfter = response?.headers?.get('retry-after');
     if (retryAfter) {
       const seconds = Number(retryAfter);
