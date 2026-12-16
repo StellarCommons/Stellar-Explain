@@ -10,7 +10,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'Payload too large' }, { status: 413 });
   }
   const body = await req.text();
-  if (body.length > MAX_BODY_BYTES) {
+  if (new TextEncoder().encode(body).length > MAX_BODY_BYTES) {
     return NextResponse.json({ error: 'Payload too large' }, { status: 413 });
   }
   let event: unknown;
