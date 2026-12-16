@@ -138,7 +138,7 @@ describe('#95 offline persistence across an unload boundary', () => {
     const sent: AnalyticsEvent[] = [];
     new AnalyticsClient(
       { maxEventsPerSecond: 50 },
-      { send: (e: AnalyticsEvent) => sent.push(e) },
+      { send: (e: AnalyticsEvent) => { sent.push(e); } },
     );
 
     // Restored in the constructor and flushed.

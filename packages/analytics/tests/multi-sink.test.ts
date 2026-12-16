@@ -60,7 +60,7 @@ describe('#97 client emitter fan-out', () => {
 
   it('an array with a backing emitter receives events as-is', async () => {
     const events: AnalyticsEvent[] = [];
-    const client = new AnalyticsClient({}, [{ send: (e: AnalyticsEvent) => events.push(e) }]);
+    const client = new AnalyticsClient({}, [{ send: (e: AnalyticsEvent) => { events.push(e); } }]);
     client.track('x');
     await client.flush();
     expect(events).toHaveLength(1);

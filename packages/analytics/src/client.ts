@@ -209,6 +209,21 @@ export class AnalyticsClient {
       throw new TypeError('Event name must be a non-empty string.');
     }
 
+    this.enqueueEvent(name, properties, Date.now());
+  }
+
+  /**
+   * The shared path every client-generated event goes through, so `track()`,
+   * `trackError()` and `trackNetworkError()` honour the same sampling, payload
+   * limits, PII scrubbing, rate limit and `beforeSend` hook (#1639). A render
+   * loop that keeps throwing therefore cannot flood the queue, and a host
+   * `beforeSend` filter sees error events too.
+   */
+  private enqueueEvent(
+    name: string,
+    properties: Record<string, unknown>,
+    timestamp: number,
+  ): void {
     // 1. Sampling gate.
     if (!shouldSample(this.config.sampleRate)) {
       this.logger.debug(`event "${name}" dropped by sampling`);
@@ -225,7 +240,7 @@ export class AnalyticsClient {
 
     const event: AnalyticsEvent = {
       name,
-      timestamp: Date.now(),
+      timestamp,
       properties: scrubbed,
     };
 
@@ -255,8 +270,8 @@ export class AnalyticsClient {
    * to report a caught error without relying on the global listener).
    */
   trackError(message: string, stack?: string): void {
-    this.queue.enqueue(createErrorEvent(message, stack));
-    this.logger.debug(`tracked error "${message}"`);
+    const event = createErrorEvent(message, stack);
+    this.enqueueEvent(event.name, event.properties, event.timestamp);
   }
 
   /**
@@ -265,8 +280,8 @@ export class AnalyticsClient {
    * since the analytics package doesn't patch `fetch` itself.
    */
   trackNetworkError(url: string, status?: number, message?: string): void {
-    this.queue.enqueue(createNetworkErrorEvent(url, status, message));
-    this.logger.debug(`tracked network error for "${url}"`);
+    const event = createNetworkErrorEvent(url, status, message);
+    this.enqueueEvent(event.name, event.properties, event.timestamp);
   }
 
   /**
