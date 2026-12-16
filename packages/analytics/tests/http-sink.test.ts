@@ -467,3 +467,12 @@ afterEach(() => {
   }
   vi.unstubAllGlobals();
 });
+
+describe('HttpSink option validation', () => {
+  it.each([{ maxRetries: -1 }, { batchSize: 0 }, { baseDelayMs: -1 }, { baseDelayMs: NaN }])(
+    'rejects %o',
+    (options) => {
+      expect(() => new HttpSink({ endpoint: 'http://x', ...options })).toThrow(TypeError);
+    },
+  );
+});

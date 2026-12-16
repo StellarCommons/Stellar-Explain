@@ -291,6 +291,8 @@ export class AnalyticsClient {
     if (events.length === 0) return;
 
     const prepared: AnalyticsEvent[] = [];
+    // Originals are what gets requeued, so middleware is not applied twice.
+    const originals: AnalyticsEvent[] = [];
     for (const event of events) {
       let result: AnalyticsEvent;
       try {
@@ -301,14 +303,15 @@ export class AnalyticsClient {
         continue;
       }
       prepared.push(result);
+      originals.push(event);
     }
     if (prepared.length === 0) return;
 
     const sendBatch = this.emitter.sendBatch;
     if (typeof sendBatch === 'function') {
       if (!this.circuitBreaker.canProceed()) {
-        this.logger.warn('circuit open — batch routed to dead-letter');
-        this.deadLetterAll(prepared);
+        this.logger.warn('circuit open — batch requeued');
+        this.queue.requeue(originals);
         return;
       }
 
@@ -323,11 +326,11 @@ export class AnalyticsClient {
       return;
     }
 
-    for (const event of prepared) {
+    for (const [index, event] of prepared.entries()) {
       if (!this.circuitBreaker.canProceed()) {
-        this.logger.warn(`circuit open — "${event.name}" routed to dead-letter`);
-        this.deadLetter.push(event);
-        continue;
+        this.logger.warn(`circuit open — requeued ${prepared.length - index} events`);
+        this.queue.requeue(originals.slice(index));
+        return;
       }
 
       try {
