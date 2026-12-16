@@ -27,7 +27,7 @@ function tap(listener: Listener): () => void {
 const MAX_EVENTS = 20;
 
 export default function AnalyticsDebugPanel() {
-  const [open, setOpen] = useState(true);
+  const [open, setOpen] = useState(false);
   const [events, setEvents] = useState<DebugEvent[]>([]);
 
   useEffect(() => {
@@ -37,7 +37,7 @@ export default function AnalyticsDebugPanel() {
 
   useEffect(() => {
     function onKeydown(e: KeyboardEvent) {
-      if (e.altKey && e.key.toLowerCase() === "a") setOpen((prev) => !prev);
+      if (e.altKey && e.code === "KeyA") setOpen((prev) => !prev);
     }
     window.addEventListener("keydown", onKeydown);
     return () => window.removeEventListener("keydown", onKeydown);
