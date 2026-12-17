@@ -23,23 +23,54 @@ function TxPageInner() {
     if (!hash) return;
     setLoading(true);
     setError(null);
+    setData(null);
+    let cancelled = false;
+    const currentHash = hash;
     try {
       const result = await fetchTransaction(hash);
+      if (cancelled || currentHash !== hash) return;
       setData(result);
       addEntry("transaction", hash, result.summary);
     } catch (err) {
+      if (cancelled) return;
       if (isApiError(err) && err.error.code === "NOT_FOUND") {
         trackNotFound("tx", hash);
       }
       setError(isApiError(err) || err instanceof Error ? err : new Error(String(err)));
     } finally {
-      setLoading(false);
+      if (!cancelled) setLoading(false);
     }
+    return () => {
+      cancelled = true;
+    };
   }, [hash, addEntry]);
 
   useEffect(() => {
-    load();
-  }, [load]);
+    let active = true;
+    setData(null);
+    setError(null);
+    setLoading(true);
+    (async () => {
+      if (!hash) return;
+      try {
+        const result = await fetchTransaction(hash);
+        if (!active) return;
+        setData(result);
+        addEntry("transaction", hash, result.summary);
+      } catch (err) {
+        if (!active) return;
+        if (isApiError(err) && err.error.code === "NOT_FOUND") {
+          trackNotFound("tx", hash);
+        }
+        setError(isApiError(err) || err instanceof Error ? err : new Error(String(err)));
+      } finally {
+        if (active) setLoading(false);
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [hash, addEntry]);
 
   return (
     <div style={{ paddingTop: "24px" }}>

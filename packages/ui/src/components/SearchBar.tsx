@@ -41,6 +41,7 @@ export function SearchBar({ tab, value, loading, onChange, onSubmit }: SearchBar
   }, []);
 
   function handleSubmit() {
+    if (loading || !value.trim() || e?.nativeEvent?.isComposing) return;
     searchPerformed(tab, value);
     onSubmit();
   }
