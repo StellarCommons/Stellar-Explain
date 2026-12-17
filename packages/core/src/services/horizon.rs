@@ -289,20 +289,28 @@ impl HorizonClient {
         let url = format!("{}/fee_stats", self.base_url);
 
         let res = self.client.get(url).send().await.ok()?;
+        let status = res.status().as_u16();
 
-        if res.status().as_u16() != 200 {
+        if status != 200 {
+            tracing::warn!(status, "Failed to fetch fee stats from Horizon");
             return None;
         }
 
         let raw: HorizonFeeStats = res.json().await.ok()?;
 
         let base_fee = raw.last_ledger_base_fee.parse::<u64>().ok()?;
-        let min_fee = raw.fee_charged.min.parse::<u64>().unwrap_or(base_fee);
-        let max_fee = raw.fee_charged.max.parse::<u64>().unwrap_or(base_fee);
-        let mode_fee = raw.fee_charged.mode.parse::<u64>().unwrap_or(base_fee);
-        let p90_fee = raw.fee_charged.p90.parse::<u64>().unwrap_or(base_fee);
+        let min_fee = raw.fee_charged.min.and_then(|f| f.parse::<u64>().ok());
+        let max_fee = raw.fee_charged.max.and_then(|f| f.parse::<u64>().ok());
+        let mode_fee = raw.fee_charged.mode.and_then(|f| f.parse::<u64>().ok());
+        let p90_fee = raw.fee_charged.p90.and_then(|f| f.parse::<u64>().ok());
 
-        Some(FeeStats::new(base_fee, min_fee, max_fee, mode_fee, p90_fee))
+        Some(FeeStats::new(
+            base_fee?,
+            min_fee.unwrap_or(base_fee),
+            max_fee.unwrap_or(base_fee),
+            mode_fee.unwrap_or(base_fee),
+            p90_fee.unwrap_or(base_fee),
+        ))
     }
 
     /// Fetch the base reserve in stroops from the most recent ledger.
@@ -327,7 +335,7 @@ impl HorizonClient {
             .timeout(Duration::from_secs(5))
             .send()
             .await
-            .map(|r| r.status().as_u16() < 500)
+            .map(|r| r.status().is_success())
             .unwrap_or(false)
     }
 
