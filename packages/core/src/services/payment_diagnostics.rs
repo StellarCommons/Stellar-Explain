@@ -42,7 +42,7 @@ pub struct PreflightIssue {
 ///
 /// `minimum_reserve = (2 + subentry_count + num_sponsoring - num_sponsored) × base_reserve`
 ///
-/// The `2` accounts for the base reserve entries (account + first trustline).
+/// The `2` accounts for the base reserve entries (account + first trustline).\n/// Callers should subtract an estimated transaction fee (e.g. base_fee × operation_count) from available balance before comparing to minimum_reserve.
 fn minimum_reserve(
     subentry_count: u32,
     num_sponsoring: u32,
@@ -122,7 +122,9 @@ pub async fn preflight(intent: &PaymentIntent, client: &HorizonClient) -> Vec<Pr
                             src.num_sponsored,
                             base_reserve,
                         );
-                        let available = balance.saturating_sub(amount_stroops);
+                        // Subtract estimated fee (base fee × operation count) from available
+let estimated_fee = base_fee_stroops * operation_count;
+let available = balance.saturating_sub(amount_stroops).saturating_sub(estimated_fee);
                         if available < reserve {
                             issues.push(PreflightIssue {
                                 severity: PreflightSeverity::Blocker,
