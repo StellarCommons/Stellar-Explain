@@ -332,7 +332,7 @@ impl HorizonClient {
         let url = format!("{}/", self.base_url);
         self.client
             .get(url)
-            .timeout(Duration::from_secs(5))
+            .timeout(Duration::from_secs(3))
             .send()
             .await
             .map(|r| r.status().is_success())
@@ -417,7 +417,7 @@ impl HorizonClient {
         let res = self
             .client
             .get(&toml_url)
-            .timeout(Duration::from_secs(5))
+            .timeout(Duration::from_secs(3))
             .send()
             .await
             .ok()?;
@@ -584,12 +584,14 @@ struct HorizonEmbeddedAccountTransactions {
 fn extract_cursor(href: Option<&str>) -> Option<String> {
     let href = href?;
     let cursor_param = href.split(['?', '&']).find(|p| p.starts_with("cursor="))?;
-    Some(cursor_param.trim_start_matches("cursor=").to_string())
+    // Strip the "cursor=" prefix safely using strip_prefix (only strips if exactly "cursor=" at start)
+    let cursor_val = cursor_param.strip_prefix("cursor=")?;
+    // Parse as URL query parameter so it gets properly re-encoded
+    let encoded = reqwest::Url::parse(&format!("https://example.com?cursor={}", cursor_val))?;
+    Some(encoded.query_pairs().next().map(|(k, v)| v.into_owned()).unwrap_or(cursor_val.to_string()))
 }
 
-/// Reads `ORG_NAME` from a stellar.toml: exact key match, only at the top level or in
-/// `[DOCUMENTATION]`, with quotes and trailing inline comments removed.
-fn parse_org_name(toml: &str) -> Option<String> {
+/// Reads fn parse_org_name(toml: &str) -> Option<String> {
     let mut in_documentation = true;
     for line in toml.lines() {
         let trimmed = line.trim();
