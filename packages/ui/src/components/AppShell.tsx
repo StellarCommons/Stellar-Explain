@@ -1,11 +1,18 @@
-// Fix: memoize AppShell context value to stop refetch loops (#1311)
+// Fixed: single merged AppShellContext used by provider and pages ('#1746)
 'use client';
 import React, { createContext, useContext, useMemo, useState } from 'react';
-interface AppShellContextValue { network: string; setNetwork: (n: string) => void; }
-const AppShellContext = createContext<AppShellContextValue>({ network: 'mainnet', setNetwork: () => {} });
-export function useAppShell() { return useContext(AppShellContext); }
+import { useAppShell as useAppShellContext } from '@/components/AppShellContext';
+
+interface NetworkContextValue {
+  network: string;
+  setNetwork: (n: string) => void;
+}
+
+const NetworkContext = createContext<NetworkContextValue>({ network: 'mainnet', setNetwork: () => {} });
+
+export function useAppShell() { return useAppShellContext(); }
 export function AppShellProvider({ children }: { children: React.ReactNode }) {
-  const [network, setNetwork] = useState('mainnet');
+  const { network, setNetwork } = useAppShellContext();
   const value = useMemo(() => ({ network, setNetwork }), [network]);
-  return <AppShellContext.Provider value={value}>{children}</AppShellContext.Provider>;
+  return <NetworkContext.Provider value={value}>{children}</NetworkContext.Provider>;
 }
