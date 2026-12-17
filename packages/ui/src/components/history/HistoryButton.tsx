@@ -1,5 +1,6 @@
 "use client";
 
+import { useModifierKey } from "@/hooks/useModifierKey";
 import { KeyboardShortcutHint } from "@/components/KeyboardShortcutHint";
 
 interface HistoryButtonProps {
@@ -7,8 +8,7 @@ interface HistoryButtonProps {
 }
 
 export function HistoryButton({ onClick }: HistoryButtonProps) {
-  const isMac = /Mac|iPhone|iPad|iPod/.test(navigator.platform);
-  const modKey = isMac ? "⌘" : "Ctrl";
+  const { modKey } = useModifierKey();
 
   return (
     <button

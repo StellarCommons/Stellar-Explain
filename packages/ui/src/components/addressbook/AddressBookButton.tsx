@@ -1,5 +1,6 @@
 "use client";
 
+import { useModifierKey } from "@/hooks/useModifierKey";
 import { KeyboardShortcutHint } from "@/components/KeyboardShortcutHint";
 
 interface AddressBookButtonProps {
@@ -7,8 +8,7 @@ interface AddressBookButtonProps {
 }
 
 export function AddressBookButton({ onClick }: AddressBookButtonProps) {
-  const isMac = /Mac|iPhone|iPad|iPod/.test(navigator.platform);
-  const modKey = isMac ? "⌘" : "Ctrl";
+  const { modKey } = useModifierKey();
 
   return (
     <button
