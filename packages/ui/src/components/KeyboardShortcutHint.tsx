@@ -23,13 +23,24 @@ export function KeyboardShortcutHint({
       );
     };
     setIsDesktop(!isTouch());
+    if (!isDesktop) {
+      const hideHint = () => {
+        const hint = document.querySelector('.keyboard-shortcut-hint');
+        if (hint) hint.style.display = 'none';
+      };
+      window.addEventListener('mouseleave', hideHint);
+      return () => {
+        window.removeEventListener('mouseleave', hideHint);
+      };
+    }
   }, []);
 
   if (!isMounted || !isDesktop) return null;
 
   return (
     <kbd
-      className={`inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-xs font-mono ${className}`}
+      aria-label={`Control plus ${keys.join(' + ')}`
+      className={`inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-xs font-mono ${className}`}}
       style={{
         background: "var(--bg-card)",
         border: "1px solid var(--border-subtle)",

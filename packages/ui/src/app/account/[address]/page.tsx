@@ -49,6 +49,7 @@ function AccountPageInner() {
     if (!address) return;
     setLoading(true);
     setError(null);
+    setData(null);
     const startedAt = Date.now();
     try {
       const result = await fetchAccount(address);
@@ -66,8 +67,33 @@ function AccountPageInner() {
   }, [address, addEntry]);
 
   useEffect(() => {
-    load();
-  }, [load]);
+    let active = true;
+    setData(null);
+    setError(null);
+    setLoading(true);
+    (async () => {
+      if (!address) return;
+      const startedAt = Date.now();
+      try {
+        const result = await fetchAccount(address);
+        if (!active) return;
+        setData(result);
+        addEntry('account', address, result.summary);
+        accountExplained(address, Date.now() - startedAt);
+      } catch (err) {
+        if (!active) return;
+        if (isApiError(err) && err.error.code === 'NOT_FOUND') {
+          trackNotFound('account', address);
+        }
+        setError(isApiError(err) || err instanceof Error ? err : new Error(String(err)));
+      } finally {
+        if (active) setLoading(false);
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [address, addEntry]);
 
   return (
     <div style={{ paddingTop: '24px' }}>
