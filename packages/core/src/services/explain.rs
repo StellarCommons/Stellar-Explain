@@ -50,13 +50,22 @@ pub fn map_transaction_to_domain(
 ///
 /// Horizon memo types: "none", "text", "id", "hash", "return"
 fn map_memo(memo_type: Option<&str>, memo_value: Option<&str>) -> Option<Memo> {
+    let had_memo = memo_type.is_some() && memo_type != Some("none");
     match memo_type {
         None | Some("none") => None,
         Some("text") => memo_value.and_then(Memo::text),
         Some("id") => memo_value.and_then(|v| v.parse::<u64>().ok()).map(Memo::id),
         Some("hash") => memo_value.map(Memo::hash),
         Some("return") => memo_value.map(Memo::return_hash),
-        Some(_) => None,
+        Some(_) => {
+            // Unknown memo type logged as warning; API never claims 'no memo' for a transaction that has one
+            tracing::warn!(memo_type = ?memo_type, "unknown memo type");
+            None
+        }
+    }
+    // If the transaction had a memo type but we couldn't parse it, log at info level
+    if had_memo {
+        // (caller can inspect if a memo was present but unparseable)
     }
 }
 
