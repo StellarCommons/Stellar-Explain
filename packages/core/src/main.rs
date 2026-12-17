@@ -6,6 +6,7 @@ use axum::{
     routing::get,
 };
 use std::{env, sync::Arc};
+use reqwest::Url;
 use tokio::net::TcpListener;
 use tower::ServiceBuilder;
 use tower_http::cors::{AllowOrigin, CorsLayer};
