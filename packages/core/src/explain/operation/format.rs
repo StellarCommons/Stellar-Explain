@@ -2,8 +2,10 @@
 
 /// Shorten a long balance/entry ID for display: `"00000000abcd...ef12"`
 pub(crate) fn shorten_id(id: &str) -> String {
-    if id.len() > 16 {
-        format!("{}...{}", &id[..8], &id[id.len() - 4..])
+    // Use char indices to avoid panics on non-ASCII input
+    let chars: Vec<char> = id.chars().collect();
+    if id.len() > 16 && chars.len() > 8 {
+        format!("{}...{}", chars.iter().take(8).collect::<String>(), chars.iter().rev().take(4).collect::<String>())
     } else {
         id.to_string()
     }

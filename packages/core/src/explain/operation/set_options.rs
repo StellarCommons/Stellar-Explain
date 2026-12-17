@@ -161,9 +161,11 @@ fn describe_flags(flags: u32) -> String {
 }
 
 /// Shorten a long Stellar key for display: "GABC...WXYZ"
+// Use char indices to avoid panics on non-ASCII input
 fn shorten_key(key: &str) -> String {
-    if key.len() > 12 {
-        format!("{}...{}", &key[..4], &key[key.len() - 4..])
+    let chars: Vec<char> = key.chars().collect();
+    if key.len() > 12 && chars.len() > 4 {
+        format!("{}...{}", chars.iter().take(4).collect::<String>(), chars.iter().rev().take(4).collect::<String>())
     } else {
         key.to_string()
     }
